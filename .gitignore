@@ -1,0 +1,8 @@
+.project
+.settings
+.classpath
+*.log
+target
+.DS_Store
+node_modules
+/.java-version

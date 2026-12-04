@@ -1,0 +1,11 @@
+{
+  "protectedBranches": ["main"],
+  "repositories": [
+    {
+      "path": "revolsys",
+      "remotes": {
+        "origin": "revolsys/com.revolsys.open"
+      }
+    }
+  ]
+}

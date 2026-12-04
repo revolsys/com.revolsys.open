@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd"
+>
+  <modelVersion>4.0.0</modelVersion>
+  <artifactId>revolsys-swing</artifactId>
+  <name>Revolsys Swing Components</name>
+  <parent>
+    <artifactId>revolsys-parent</artifactId>
+    <groupId>com.revolsys.open</groupId>
+    <!-- VERSION --><version>MAIN-SNAPSHOT</version>
+  </parent>
+  <licenses>
+    <license>
+      <name>Apache License, Version 2.0</name>
+      <url>http://www.apache.org/licenses/LICENSE-2.0.txt</url>
+      <distribution>repo</distribution>
+    </license>
+    <license>
+      <name>Creative Commons Attribution 2.5 License</name>
+      <url>http://creativecommons.org/licenses/by/2.5/</url>
+      <comments>Icons were developed by Mark James see http://http://famfamfam.com/</comments>
+    </license>
+  </licenses>
+  
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>com.revolsys.open</groupId>
+        <artifactId>revolsys-bom</artifactId>
+        <version>${project.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
+  <dependencies>
+    <dependency>
+      <groupId>com.revolsys.jocl</groupId>
+      <artifactId>com.revolsys.jocl</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.revolsys.open</groupId>
+      <artifactId>revolsys-core</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.revolsys.open</groupId>
+      <artifactId>revolsys-gdal</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.swinglabs.swingx</groupId>
+      <artifactId>swingx-all</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>de.sciss</groupId>
+      <artifactId>jsyntaxpane</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.xmlgraphics</groupId>
+      <artifactId>xmlgraphics-commons</artifactId>
+    </dependency>
+
+    <dependency>
+      <groupId>org.apache.xmlgraphics</groupId>
+      <artifactId>batik-all</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>xml-apis</groupId>
+      <artifactId>xml-apis-ext</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot</artifactId>
+    </dependency>
+
+  </dependencies>
+
+  <repositories>
+    <repository>
+      <id>geo-solutions</id>
+      <releases>
+        <enabled>true</enabled>
+      </releases>
+      <url>http://maven.geo-solutions.it/</url>
+    </repository>
+  </repositories>
+</project>
