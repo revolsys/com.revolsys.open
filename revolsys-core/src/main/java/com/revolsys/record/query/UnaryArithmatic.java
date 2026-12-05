@@ -1,11 +1,7 @@
 package com.revolsys.record.query;
 
-import java.io.IOException;
-
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.data.type.DataTypes;
-import org.jeometry.common.exception.Exceptions;
-
+import com.revolsys.data.type.DataType;
+import com.revolsys.data.type.DataTypes;
 import com.revolsys.record.schema.RecordStore;
 
 public abstract class UnaryArithmatic extends AbstractBinaryQueryValue {
@@ -22,15 +18,11 @@ public abstract class UnaryArithmatic extends AbstractBinaryQueryValue {
   }
 
   @Override
-  public void appendDefaultSql(final Query query, final RecordStore recordStore,
-    final Appendable buffer) {
-    try {
-      appendLeft(buffer, query, recordStore);
-      buffer.append(this.operator);
-      appendRight(buffer, query, recordStore);
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
-    }
+  public void appendDefaultSql(final QueryStatement statement, final RecordStore recordStore,
+    final SqlAppendable buffer) {
+    appendLeft(statement, recordStore, buffer);
+    buffer.append(this.operator);
+    appendRight(statement, recordStore, buffer);
   }
 
   @Override

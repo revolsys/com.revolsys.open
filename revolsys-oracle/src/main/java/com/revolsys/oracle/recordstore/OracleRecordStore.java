@@ -1,27 +1,23 @@
 package com.revolsys.oracle.recordstore;
 
-import java.io.IOException;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
-import jakarta.annotation.PostConstruct;
 import javax.sql.DataSource;
 
-import org.jeometry.common.data.identifier.Identifier;
-import org.jeometry.common.data.type.DataTypes;
-import org.jeometry.common.exception.Exceptions;
-import org.jeometry.common.logging.Logs;
-import org.jeometry.common.number.Doubles;
-import org.jeometry.coordinatesystem.io.WktCsParser;
-import org.jeometry.coordinatesystem.model.CoordinateSystem;
-import org.jeometry.coordinatesystem.model.systems.EpsgCoordinateSystems;
+import jakarta.annotation.PostConstruct;
 
-import com.revolsys.collection.ResultPager;
 import com.revolsys.collection.map.IntHashMap;
+import com.revolsys.data.identifier.Identifier;
+import com.revolsys.data.type.DataTypes;
+import com.revolsys.geometry.coordinatesystem.io.WktCsParser;
+import com.revolsys.geometry.coordinatesystem.model.CoordinateSystem;
+import com.revolsys.geometry.coordinatesystem.model.systems.EpsgCoordinateSystems;
 import com.revolsys.geometry.model.BoundingBoxProxy;
 import com.revolsys.geometry.model.GeometryFactory;
 import com.revolsys.geometry.model.editor.BoundingBoxEditor;
@@ -30,6 +26,8 @@ import com.revolsys.jdbc.field.JdbcFieldAdder;
 import com.revolsys.jdbc.field.JdbcFieldDefinition;
 import com.revolsys.jdbc.io.AbstractJdbcRecordStore;
 import com.revolsys.jdbc.io.JdbcRecordDefinition;
+import com.revolsys.logging.Logs;
+import com.revolsys.number.Doubles;
 import com.revolsys.oracle.recordstore.esri.ArcSdeStGeometryFieldDefinition;
 import com.revolsys.oracle.recordstore.esri.ArcSdeStGeometryRecordStoreExtension;
 import com.revolsys.oracle.recordstore.field.OracleBlobFieldAdder;
@@ -37,16 +35,16 @@ import com.revolsys.oracle.recordstore.field.OracleClobFieldAdder;
 import com.revolsys.oracle.recordstore.field.OracleJdbcRowIdFieldDefinition;
 import com.revolsys.oracle.recordstore.field.OracleSdoGeometryFieldAdder;
 import com.revolsys.oracle.recordstore.field.OracleSdoGeometryJdbcFieldDefinition;
-import com.revolsys.oracle.recordstore.field.OracleTimestampWithTimeZoneFieldAdder;
 import com.revolsys.record.ArrayRecord;
 import com.revolsys.record.Record;
 import com.revolsys.record.RecordFactory;
-import com.revolsys.record.io.RecordIterator;
 import com.revolsys.record.property.ShortNameProperty;
 import com.revolsys.record.query.Column;
 import com.revolsys.record.query.ILike;
 import com.revolsys.record.query.Query;
+import com.revolsys.record.query.QueryStatement;
 import com.revolsys.record.query.QueryValue;
+import com.revolsys.record.query.SqlAppendable;
 import com.revolsys.record.query.TableReference;
 import com.revolsys.record.query.Value;
 import com.revolsys.record.query.functions.EnvelopeIntersects;
@@ -54,8 +52,6 @@ import com.revolsys.record.query.functions.GeometryEqual2d;
 import com.revolsys.record.query.functions.WithinDistance;
 import com.revolsys.record.schema.FieldDefinition;
 import com.revolsys.record.schema.RecordDefinition;
-import com.revolsys.transaction.Transaction;
-import com.revolsys.transaction.TransactionOptions;
 import com.revolsys.util.Property;
 
 public class OracleRecordStore extends AbstractJdbcRecordStore {
@@ -95,215 +91,203 @@ public class OracleRecordStore extends AbstractJdbcRecordStore {
     setDataSource(dataSource);
   }
 
-  private void appendEnvelopeIntersects(final Query query, final Appendable sql,
+  private void appendEnvelopeIntersects(final QueryStatement statement, final SqlAppendable sql,
     final QueryValue queryValue) {
-    try {
-      final EnvelopeIntersects envelopeIntersects = (EnvelopeIntersects)queryValue;
-      final FieldDefinition geometryField = query.getGeometryField();
+    final EnvelopeIntersects envelopeIntersects = (EnvelopeIntersects)queryValue;
+    final FieldDefinition geometryField = statement.getGeometryField();
 
-      if (geometryField instanceof OracleSdoGeometryJdbcFieldDefinition) {
-        sql.append("SDO_RELATE(");
-        final QueryValue boundingBox1Value = envelopeIntersects.getBoundingBox1Value();
-        if (boundingBox1Value == null) {
-          sql.append("NULL");
-        } else {
-          appendQueryValue(query, sql, boundingBox1Value);
-        }
-        sql.append(",");
-        final QueryValue boundingBox2Value = envelopeIntersects.getBoundingBox2Value();
-        if (boundingBox2Value == null) {
-          sql.append("NULL");
-        } else {
-          appendQueryValue(query, sql, boundingBox2Value);
-        }
-        sql.append(",'mask=ANYINTERACT querytype=WINDOW') = 'TRUE'");
-      } else if (geometryField instanceof ArcSdeStGeometryFieldDefinition) {
-        sql.append("SDE.ST_ENVINTERSECTS(");
-        final QueryValue boundingBox1Value = envelopeIntersects.getBoundingBox1Value();
-        if (boundingBox1Value == null) {
-          sql.append("NULL");
-        } else {
-          appendQueryValue(query, sql, boundingBox1Value);
-        }
-        sql.append(",");
-        final QueryValue boundingBox2Value = envelopeIntersects.getBoundingBox2Value();
-        if (boundingBox2Value == null) {
-          sql.append("NULL");
-        } else {
-          appendQueryValue(query, sql, boundingBox2Value);
-        }
-        sql.append(") = 1");
+    if (geometryField instanceof OracleSdoGeometryJdbcFieldDefinition) {
+      sql.append("SDO_RELATE(");
+      final QueryValue boundingBox1Value = envelopeIntersects.getBoundingBox1Value();
+      if (boundingBox1Value == null) {
+        sql.append("NULL");
       } else {
-        throw new IllegalArgumentException(
-          "Unknown geometry attribute type " + geometryField.getClass());
+        appendQueryValue(statement, sql, boundingBox1Value);
       }
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      sql.append(",");
+      final QueryValue boundingBox2Value = envelopeIntersects.getBoundingBox2Value();
+      if (boundingBox2Value == null) {
+        sql.append("NULL");
+      } else {
+        appendQueryValue(statement, sql, boundingBox2Value);
+      }
+      sql.append(",'mask=ANYINTERACT querytype=WINDOW') = 'TRUE'");
+    } else if (geometryField instanceof ArcSdeStGeometryFieldDefinition) {
+      sql.append("SDE.ST_ENVINTERSECTS(");
+      final QueryValue boundingBox1Value = envelopeIntersects.getBoundingBox1Value();
+      if (boundingBox1Value == null) {
+        sql.append("NULL");
+      } else {
+        appendQueryValue(statement, sql, boundingBox1Value);
+      }
+      sql.append(",");
+      final QueryValue boundingBox2Value = envelopeIntersects.getBoundingBox2Value();
+      if (boundingBox2Value == null) {
+        sql.append("NULL");
+      } else {
+        appendQueryValue(statement, sql, boundingBox2Value);
+      }
+      sql.append(") = 1");
+    } else {
+      throw new IllegalArgumentException(
+        "Unknown geometry attribute type " + geometryField.getClass());
     }
   }
 
-  private void appendGeometryEqual2d(final Query query, final Appendable sql,
+  private void appendGeometryEqual2d(final QueryStatement statement, final SqlAppendable sql,
     final QueryValue queryValue) {
-    try {
-      final GeometryEqual2d equals = (GeometryEqual2d)queryValue;
-      final FieldDefinition geometryField = query.getGeometryField();
+    final GeometryEqual2d equals = (GeometryEqual2d)queryValue;
+    final FieldDefinition geometryField = statement.getGeometryField();
 
-      if (geometryField instanceof OracleSdoGeometryJdbcFieldDefinition) {
-        sql.append("MDSYS.SDO_EQUAL(");
-        final QueryValue geometry1Value = equals.getGeometry1Value();
-        if (geometry1Value == null) {
-          sql.append("NULL");
-        } else {
-          appendQueryValue(query, sql, geometry1Value);
-        }
-        sql.append(",");
-        final QueryValue geometry2Value = equals.getGeometry2Value();
-        if (geometry2Value == null) {
-          sql.append("NULL");
-        } else {
-          appendQueryValue(query, sql, geometry2Value);
-        }
-        sql.append(") = 'TRUE'");
-      } else if (geometryField instanceof ArcSdeStGeometryFieldDefinition) {
-        sql.append("SDE.ST_EQUALS(");
-        final QueryValue geometry1Value = equals.getGeometry1Value();
-        if (geometry1Value == null) {
-          sql.append("NULL");
-        } else {
-          appendQueryValue(query, sql, geometry1Value);
-        }
-        sql.append(",");
-        final QueryValue geometry2Value = equals.getGeometry2Value();
-        if (geometry2Value == null) {
-          sql.append("NULL");
-        } else {
-          appendQueryValue(query, sql, geometry2Value);
-        }
-        sql.append(") = 1");
+    if (geometryField instanceof OracleSdoGeometryJdbcFieldDefinition) {
+      sql.append("MDSYS.SDO_EQUAL(");
+      final QueryValue geometry1Value = equals.getGeometry1Value();
+      if (geometry1Value == null) {
+        sql.append("NULL");
       } else {
-        throw new IllegalArgumentException(
-          "Unknown geometry attribute type " + geometryField.getClass());
+        appendQueryValue(statement, sql, geometry1Value);
       }
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      sql.append(",");
+      final QueryValue geometry2Value = equals.getGeometry2Value();
+      if (geometry2Value == null) {
+        sql.append("NULL");
+      } else {
+        appendQueryValue(statement, sql, geometry2Value);
+      }
+      sql.append(") = 'TRUE'");
+    } else if (geometryField instanceof ArcSdeStGeometryFieldDefinition) {
+      sql.append("SDE.ST_EQUALS(");
+      final QueryValue geometry1Value = equals.getGeometry1Value();
+      if (geometry1Value == null) {
+        sql.append("NULL");
+      } else {
+        appendQueryValue(statement, sql, geometry1Value);
+      }
+      sql.append(",");
+      final QueryValue geometry2Value = equals.getGeometry2Value();
+      if (geometry2Value == null) {
+        sql.append("NULL");
+      } else {
+        appendQueryValue(statement, sql, geometry2Value);
+      }
+      sql.append(") = 1");
+    } else {
+      throw new IllegalArgumentException(
+        "Unknown geometry attribute type " + geometryField.getClass());
     }
   }
 
-  private void appendILike(final Query query, final Appendable sql, final QueryValue queryValue) {
-    try {
-      final ILike iLike = (ILike)queryValue;
-      final QueryValue left = iLike.getLeft();
-      final QueryValue right = iLike.getRight();
+  private void appendILike(final QueryStatement statement, final SqlAppendable sql,
+    final QueryValue queryValue) {
+    final ILike iLike = (ILike)queryValue;
+    final QueryValue left = iLike.getLeft();
+    final QueryValue right = iLike.getRight();
 
-      sql.append("UPPER(CAST(");
-      if (left == null) {
+    sql.append("UPPER(CAST(");
+    if (left == null) {
+      sql.append("NULL");
+    } else {
+      left.appendSql(statement, this, sql);
+    }
+    sql.append(" AS VARCHAR(4000))) LIKE UPPER(");
+    if (right == null) {
+      sql.append("NULL");
+    } else {
+      right.appendSql(statement, this, sql);
+    }
+    sql.append(")");
+  }
+
+  private void appendWithinDistance(final QueryStatement statement, final SqlAppendable sql,
+    final QueryValue queryValue) {
+    final WithinDistance withinDistance = (WithinDistance)queryValue;
+    final FieldDefinition geometryField = statement.getGeometryField();
+    if (geometryField instanceof OracleSdoGeometryJdbcFieldDefinition) {
+      sql.append("MDSYS.SDO_WITHIN_DISTANCE(");
+      final QueryValue geometry1Value = withinDistance.getGeometry1Value();
+      if (geometry1Value == null) {
         sql.append("NULL");
       } else {
-        left.appendSql(query, this, sql);
+        appendQueryValue(statement, sql, geometry1Value);
       }
-      sql.append(" AS VARCHAR(4000))) LIKE UPPER(");
-      if (right == null) {
+      sql.append(", ");
+      final QueryValue geometry2Value = withinDistance.getGeometry2Value();
+      if (geometry2Value == null) {
         sql.append("NULL");
       } else {
-        right.appendSql(query, this, sql);
+        appendQueryValue(statement, sql, geometry2Value);
       }
+      sql.append(",'distance = ' || ");
+      final QueryValue distanceValue = withinDistance.getDistanceValue();
+      if (distanceValue == null) {
+        sql.append("0");
+      } else {
+        appendQueryValue(statement, sql, distanceValue);
+      }
+      sql.append(") = 'TRUE'");
+    } else if (geometryField instanceof ArcSdeStGeometryFieldDefinition) {
+      final Column column = (Column)withinDistance.getGeometry1Value();
+      final GeometryFactory geometryFactory = column.getFieldDefinition()
+        .getRecordDefinition()
+        .getGeometryFactory();
+      final Value geometry2Value = (Value)withinDistance.getGeometry2Value();
+      final Value distanceValue = (Value)withinDistance.getDistanceValue();
+      final Number distance = (Number)distanceValue.getValue();
+      final Object geometryObject = geometry2Value.getValue();
+      BoundingBoxEditor boundingBox;
+      if (geometryObject instanceof BoundingBoxProxy) {
+        boundingBox = ((BoundingBoxProxy)geometryObject).bboxEditor();
+      } else {
+        boundingBox = geometryFactory.bboxEditor();
+      }
+      boundingBox.expandDelta(distance.doubleValue());
+      boundingBox.setGeometryFactory(geometryFactory);
+      sql.append("(SDE.ST_ENVINTERSECTS(");
+      appendQueryValue(statement, sql, column);
+      sql.append(",");
+      sql.append(Doubles.toString(boundingBox.getMinX()));
+      sql.append(",");
+      sql.append(Doubles.toString(boundingBox.getMinY()));
+      sql.append(",");
+      sql.append(Doubles.toString(boundingBox.getMaxX()));
+      sql.append(",");
+      sql.append(Doubles.toString(boundingBox.getMaxY()));
+      sql.append(") = 1 AND SDE.ST_DISTANCE(");
+      appendQueryValue(statement, sql, column);
+      sql.append(", ");
+      appendQueryValue(statement, sql, geometry2Value);
+      sql.append(") <= ");
+      appendQueryValue(statement, sql, distanceValue);
       sql.append(")");
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+    } else {
+      throw new IllegalArgumentException(
+        "Unknown geometry attribute type " + geometryField.getClass());
     }
   }
 
-  private void appendWithinDistance(final Query query, final Appendable sql,
-    final QueryValue queryValue) {
-    try {
-      final WithinDistance withinDistance = (WithinDistance)queryValue;
-      final FieldDefinition geometryField = query.getGeometryField();
-      if (geometryField instanceof OracleSdoGeometryJdbcFieldDefinition) {
-        sql.append("MDSYS.SDO_WITHIN_DISTANCE(");
-        final QueryValue geometry1Value = withinDistance.getGeometry1Value();
-        if (geometry1Value == null) {
-          sql.append("NULL");
-        } else {
-          appendQueryValue(query, sql, geometry1Value);
+  public CoordinateSystem getCoordinateSystem(final int oracleSrid) {
+    try (
+      var l = this.lock.lockX()) {
+      CoordinateSystem coordinateSystem = this.oracleCoordinateSystems.get(oracleSrid);
+      if (coordinateSystem == null) {
+        try {
+          final Map<String, Object> result = selectMap(
+            "SELECT * FROM MDSYS.SDO_CS_SRS WHERE SRID = ?", oracleSrid);
+          if (result == null) {
+            coordinateSystem = EpsgCoordinateSystems.getCoordinateSystem(oracleSrid);
+          } else {
+            final String wkt = (String)result.get("WKTEXT");
+            coordinateSystem = WktCsParser.read(wkt);
+            coordinateSystem = EpsgCoordinateSystems.getCoordinateSystem(coordinateSystem);
+          }
+        } catch (final Throwable e) {
+          Logs.error(this, "Unable to load coordinate system: " + oracleSrid, e);
+          return null;
         }
-        sql.append(", ");
-        final QueryValue geometry2Value = withinDistance.getGeometry2Value();
-        if (geometry2Value == null) {
-          sql.append("NULL");
-        } else {
-          appendQueryValue(query, sql, geometry2Value);
-        }
-        sql.append(",'distance = ' || ");
-        final QueryValue distanceValue = withinDistance.getDistanceValue();
-        if (distanceValue == null) {
-          sql.append("0");
-        } else {
-          appendQueryValue(query, sql, distanceValue);
-        }
-        sql.append(") = 'TRUE'");
-      } else if (geometryField instanceof ArcSdeStGeometryFieldDefinition) {
-        final Column column = (Column)withinDistance.getGeometry1Value();
-        final GeometryFactory geometryFactory = column.getFieldDefinition()
-          .getRecordDefinition()
-          .getGeometryFactory();
-        final Value geometry2Value = (Value)withinDistance.getGeometry2Value();
-        final Value distanceValue = (Value)withinDistance.getDistanceValue();
-        final Number distance = (Number)distanceValue.getValue();
-        final Object geometryObject = geometry2Value.getValue();
-        BoundingBoxEditor boundingBox;
-        if (geometryObject instanceof BoundingBoxProxy) {
-          boundingBox = ((BoundingBoxProxy)geometryObject).bboxEditor();
-        } else {
-          boundingBox = geometryFactory.bboxEditor();
-        }
-        boundingBox.expandDelta(distance.doubleValue());
-        boundingBox.setGeometryFactory(geometryFactory);
-        sql.append("(SDE.ST_ENVINTERSECTS(");
-        appendQueryValue(query, sql, column);
-        sql.append(",");
-        sql.append(Doubles.toString(boundingBox.getMinX()));
-        sql.append(",");
-        sql.append(Doubles.toString(boundingBox.getMinY()));
-        sql.append(",");
-        sql.append(Doubles.toString(boundingBox.getMaxX()));
-        sql.append(",");
-        sql.append(Doubles.toString(boundingBox.getMaxY()));
-        sql.append(") = 1 AND SDE.ST_DISTANCE(");
-        appendQueryValue(query, sql, column);
-        sql.append(", ");
-        appendQueryValue(query, sql, geometry2Value);
-        sql.append(") <= ");
-        appendQueryValue(query, sql, distanceValue);
-        sql.append(")");
-      } else {
-        throw new IllegalArgumentException(
-          "Unknown geometry attribute type " + geometryField.getClass());
+        this.oracleCoordinateSystems.put(oracleSrid, coordinateSystem);
       }
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      return coordinateSystem;
     }
-  }
-
-  public synchronized CoordinateSystem getCoordinateSystem(final int oracleSrid) {
-    CoordinateSystem coordinateSystem = this.oracleCoordinateSystems.get(oracleSrid);
-    if (coordinateSystem == null) {
-      try {
-        final Map<String, Object> result = selectMap(
-          "SELECT * FROM MDSYS.SDO_CS_SRS WHERE SRID = ?", oracleSrid);
-        if (result == null) {
-          coordinateSystem = EpsgCoordinateSystems.getCoordinateSystem(oracleSrid);
-        } else {
-          final String wkt = (String)result.get("WKTEXT");
-          coordinateSystem = WktCsParser.read(wkt);
-          coordinateSystem = EpsgCoordinateSystems.getCoordinateSystem(coordinateSystem);
-        }
-      } catch (final Throwable e) {
-        Logs.error(this, "Unable to load coordinate system: " + oracleSrid, e);
-        return null;
-      }
-      this.oracleCoordinateSystems.put(oracleSrid, coordinateSystem);
-    }
-    return coordinateSystem;
   }
 
   @Override
@@ -342,34 +326,55 @@ public class OracleRecordStore extends AbstractJdbcRecordStore {
       query.clearOrderBy();
       final String sql = "select count(mainquery.rowid) from (" + query.getSelectSql()
         + ") mainquery";
-      try (
-        Transaction transaction = newTransaction(TransactionOptions.REQUIRED);
-        JdbcConnection connection = getJdbcConnection()) {
+      final Query query1 = query;
+      return transactionCall(() -> {
         try (
-          final PreparedStatement statement = connection.prepareStatement(sql)) {
-          setPreparedStatementParameters(statement, query);
+          JdbcConnection connection = getJdbcConnection()) {
           try (
-            final ResultSet resultSet = statement.executeQuery()) {
-            if (resultSet.next()) {
-              final int rowCount = resultSet.getInt(1);
-              return rowCount;
-            } else {
-              return 0;
+            final PreparedStatement statement = connection.prepareStatement(sql)) {
+            final var parameters = Collections.<String, Object> emptyMap();
+            query1.appendParameters(1, parameters, statement);
+            try (
+              final ResultSet resultSet = statement.executeQuery()) {
+              if (resultSet.next()) {
+                final int rowCount = resultSet.getInt(1);
+                return rowCount;
+              } else {
+                return 0;
+              }
             }
+          } catch (final SQLException e) {
+            throw connection.getException("getRecordCount", sql, e);
+          } catch (final IllegalArgumentException e) {
+            Logs.error(this, "Cannot get row count: " + query1, e);
+            return 0;
           }
-        } catch (final SQLException e) {
-          throw connection.getException("getRecordCount", sql, e);
-        } catch (final IllegalArgumentException e) {
-          Logs.error(this, "Cannot get row count: " + query, e);
-          return 0;
         }
-      }
+      });
     }
   }
 
   @Override
   public String getRecordStoreType() {
     return "Oracle";
+  }
+
+  @Override
+  protected String getSelectSql(final Query query) {
+    String sql = super.getSelectSql(query);
+    final int offset = query.getOffset();
+    final int limit = query.getLimit();
+    if (offset > 0 || limit >= 0 && limit < Integer.MAX_VALUE) {
+      final int startRowNum = offset + 1;
+      final int endRowNum = offset + limit;
+      sql = "SELECT * FROM (" //
+        + "SELECT V.*,ROWNUM \"RNUM\" FROM ("//
+        + sql + //
+        ") V  "//
+        + "WHERE ROWNUM <=  " + endRowNum + ")"//
+        + "WHERE RNUM >= " + startRowNum;
+    }
+    return sql;
   }
 
   @Override
@@ -416,7 +421,6 @@ public class OracleRecordStore extends AbstractJdbcRecordStore {
 
     addFieldAdder("DATE", fieldAdder);
     addFieldAdder("TIMESTAMP", fieldAdder);
-    addFieldAdder("TIMESTAMP(6) WITH TIME ZONE", new OracleTimestampWithTimeZoneFieldAdder());
 
     final OracleSdoGeometryFieldAdder sdoGeometryAttributeAdder = new OracleSdoGeometryFieldAdder(
       this);
@@ -431,7 +435,6 @@ public class OracleRecordStore extends AbstractJdbcRecordStore {
 
     setPrimaryKeySql(
       "SELECT distinct cols.table_name, cols.column_name FROM all_constraints cons, all_cons_columns cols WHERE cons.constraint_type = 'P' AND cons.constraint_name = cols.constraint_name AND cons.owner = cols.owner AND cons.owner =?");
-    setPrimaryKeyTableCondition(" AND cols.table_name = ?");
 
     setSchemaPermissionsSql("select distinct p.owner \"SCHEMA_NAME\" "
       + "from ALL_TAB_PRIVS_RECD P "
@@ -489,18 +492,8 @@ public class OracleRecordStore extends AbstractJdbcRecordStore {
   }
 
   @Override
-  public RecordIterator newIterator(final Query query, final Map<String, Object> properties) {
-    return new OracleJdbcQueryIterator(this, query, properties);
-  }
-
-  @Override
   protected JdbcFieldDefinition newRowIdFieldDefinition() {
     return new OracleJdbcRowIdFieldDefinition();
-  }
-
-  @Override
-  public ResultPager<Record> page(final Query query) {
-    return new OracleJdbcQueryResultPager(this, getProperties(), query);
   }
 
   public void setUseSchemaSequencePrefix(final boolean useSchemaSequencePrefix) {

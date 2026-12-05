@@ -4,7 +4,7 @@ import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
-import com.revolsys.record.io.format.json.JsonObject;
+import com.revolsys.collection.json.JsonObject;
 import com.revolsys.collection.map.MapEx;
 import com.revolsys.elevation.cloud.las.LasPointCloud;
 import com.revolsys.elevation.gridded.GriddedElevationModel;
@@ -16,10 +16,10 @@ import com.revolsys.geometry.model.BoundingBoxProxy;
 import com.revolsys.geometry.model.GeometryFactory;
 import com.revolsys.geometry.model.GeometryFactoryProxy;
 import com.revolsys.geometry.model.Point;
-import com.revolsys.io.BaseCloseable;
 import com.revolsys.io.IoFactory;
 import com.revolsys.predicate.Predicates;
 import com.revolsys.spring.resource.Resource;
+import com.revolsys.util.BaseCloseable;
 
 public interface PointCloud<P extends Point>
   extends BaseCloseable, GeometryFactoryProxy, BoundingBoxProxy {
@@ -147,7 +147,7 @@ public interface PointCloud<P extends Point>
   String toHtml();
 
   default boolean writePointCloud(final Object target) {
-    return writePointCloud(target, (MapEx)JsonObject.EMPTY);
+    return writePointCloud(target, JsonObject.EMPTY);
   }
 
   default boolean writePointCloud(final Object target, final MapEx properties) {

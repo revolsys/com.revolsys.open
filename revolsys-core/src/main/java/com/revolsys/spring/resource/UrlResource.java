@@ -13,16 +13,18 @@ import java.net.URL;
 import java.net.URLConnection;
 import java.nio.ByteBuffer;
 import java.nio.channels.ReadableByteChannel;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.util.Base64;
 import java.util.Map;
 
-import org.jeometry.common.exception.Exceptions;
 import org.springframework.util.Assert;
 import org.springframework.util.ResourceUtils;
 import org.springframework.util.StringUtils;
 
+import com.revolsys.exception.Exceptions;
 import com.revolsys.io.FileUtil;
-import com.revolsys.io.channels.ChannelReader;
+import com.revolsys.io.channels.AbstractDataReader;
 import com.revolsys.io.channels.HttpChannelReader;
 import com.revolsys.io.channels.HttpSeekableByteChannel;
 import com.revolsys.io.file.Paths;
@@ -31,6 +33,19 @@ import com.revolsys.util.Property;
 import com.revolsys.util.UrlUtil;
 
 public class UrlResource extends AbstractResource {
+
+  public static String getBasicAuthorization(final String username, final String password) {
+    final String userpass;
+    if (password == null) {
+      userpass = username + ":";
+    } else {
+      userpass = username + ":" + password;
+    }
+    final byte[] bytes = userpass.getBytes(StandardCharsets.ISO_8859_1);
+    final String encoded = Base64.getEncoder()
+      .encodeToString(bytes);
+    return "Basic " + encoded;
+  }
 
   /**
    * Cleaned URL (with normalized path), used for comparisons.
@@ -65,8 +80,8 @@ public class UrlResource extends AbstractResource {
       final String urlString = path.toString();
       initUrl(new URL(urlString));
       this.cleanedUrl = getCleanedUrl(this.url, urlString);
-    } catch (final Throwable ex) {
-      throw Exceptions.wrap(ex);
+    } catch (final IOException ex) {
+      throw Exceptions.toRuntimeException(ex);
     }
   }
 
@@ -84,8 +99,8 @@ public class UrlResource extends AbstractResource {
       final String urlString = path.toString();
       initUrl(new URL(urlString));
       this.cleanedUrl = getCleanedUrl(this.url, urlString);
-    } catch (final Throwable ex) {
-      throw Exceptions.wrap(ex);
+    } catch (final IOException ex) {
+      throw Exceptions.toRuntimeException(ex);
     }
   }
 
@@ -122,8 +137,8 @@ public class UrlResource extends AbstractResource {
       this.uri = uri;
       initUrl(uri.toURL());
       this.cleanedUrl = getCleanedUrl(this.url, uri.toString());
-    } catch (final Throwable ex) {
-      throw Exceptions.wrap(ex);
+    } catch (final IOException ex) {
+      throw Exceptions.toRuntimeException(ex);
     }
   }
 
@@ -315,7 +330,8 @@ public class UrlResource extends AbstractResource {
           throw new FileNotFoundException(getDescription() + " is not a file URL: " + url);
         }
         try {
-          final String filePath = ResourceUtils.toURI(url).getSchemeSpecificPart();
+          final String filePath = ResourceUtils.toURI(url)
+            .getSchemeSpecificPart();
           final int queryIndex = filePath.indexOf('?');
           if (queryIndex == -1) {
             return new File(filePath);
@@ -330,7 +346,7 @@ public class UrlResource extends AbstractResource {
         }
       }
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
 
   }
@@ -394,7 +410,8 @@ public class UrlResource extends AbstractResource {
             final String userInfo = this.username.replace(":", "%3A") + ":"
               + this.password.replace(":", "%3A");
             final URI uri = new URI(protocol, userInfo, host, port, path, query, fragment);
-            con = uri.toURL().openConnection();
+            con = uri.toURL()
+              .openConnection();
           } catch (final Exception e) {
             throw Exceptions.wrap("Error opening file: " + toString(), e);
           }
@@ -414,11 +431,11 @@ public class UrlResource extends AbstractResource {
             final HttpURLConnection httpUrlConnection = (HttpURLConnection)con;
             httpUrlConnection.disconnect();
           }
-          throw Exceptions.wrap(e);
+          throw Exceptions.toRuntimeException(e);
         }
       }
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -536,7 +553,7 @@ public class UrlResource extends AbstractResource {
   }
 
   @Override
-  public ChannelReader newChannelReader(final ByteBuffer byteBuffer) {
+  public AbstractDataReader newChannelReader(final ByteBuffer byteBuffer) {
     if (getProtocol().startsWith("http")) {
       return new HttpChannelReader(this.url);
     } else {
@@ -569,14 +586,10 @@ public class UrlResource extends AbstractResource {
   }
 
   private void setAuthorization(final URL url, final HttpURLConnection connection) {
-    if (Property.hasValue(this.username)) {
-      final String userpass;
-      if (this.password == null) {
-        userpass = this.username + ":";
-      } else {
-        userpass = this.username + ":" + this.password;
-      }
-      final String basicAuth = "Basic " + Base64Util.encodeToString(userpass);
+    final String username = this.username;
+    final String password = this.password;
+    if (Property.hasValue(username)) {
+      final String basicAuth = getBasicAuthorization(username, password);
       connection.setRequestProperty("Authorization", basicAuth);
     } else {
       final String userInfo = url.getUserInfo();

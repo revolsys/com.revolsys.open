@@ -1,19 +1,17 @@
 package com.revolsys.record.io.format.wkt;
 
-import java.io.BufferedWriter;
 import java.io.IOException;
 import java.io.Writer;
 
-import org.jeometry.common.exception.Exceptions;
-
+import com.revolsys.exception.Exceptions;
 import com.revolsys.geometry.model.ClockDirection;
 import com.revolsys.geometry.model.Geometry;
 import com.revolsys.geometry.model.GeometryFactory;
 import com.revolsys.io.AbstractRecordWriter;
-import com.revolsys.io.FileUtil;
 import com.revolsys.record.Record;
 import com.revolsys.record.schema.FieldDefinition;
 import com.revolsys.record.schema.RecordDefinitionProxy;
+import com.revolsys.util.BaseCloseable;
 
 public class WktRecordWriter extends AbstractRecordWriter {
 
@@ -23,9 +21,9 @@ public class WktRecordWriter extends AbstractRecordWriter {
 
   private GeometryFactory geometryFactory;
 
-  public WktRecordWriter(final RecordDefinitionProxy recordDefinition, final Writer out) {
+  public WktRecordWriter(final RecordDefinitionProxy recordDefinition, final Writer writer) {
     super(recordDefinition);
-    this.out = new BufferedWriter(out);
+    this.out = writer;
     final FieldDefinition geometryField = recordDefinition.getGeometryField();
     if (geometryField != null) {
       this.geometryFactory = geometryField.getGeometryFactory();
@@ -34,7 +32,7 @@ public class WktRecordWriter extends AbstractRecordWriter {
 
   @Override
   public void close() {
-    FileUtil.closeSilent(this.out);
+    BaseCloseable.closeSilent(this.out);
   }
 
   @Override
@@ -81,7 +79,7 @@ public class WktRecordWriter extends AbstractRecordWriter {
       EWktWriter.writeCCW(this.out, geometry);
       this.out.write('\n');
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 

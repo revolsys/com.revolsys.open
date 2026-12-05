@@ -16,8 +16,7 @@ import javax.swing.ScrollPaneConstants;
 import javax.swing.SortOrder;
 import javax.swing.WindowConstants;
 
-import org.jeometry.common.data.type.DataTypes;
-
+import com.revolsys.data.type.DataTypes;
 import com.revolsys.record.schema.RecordDefinition;
 import com.revolsys.swing.SwingUtil;
 import com.revolsys.swing.TabbedPane;
@@ -128,7 +127,7 @@ public class MergeRecordsDialog extends BaseDialog {
             MergeRecordsDialog.this.layer.fireRecordsChanged();
           }
         });
-        final MergeCreateRecordUndo createRecordUndo = new MergeCreateRecordUndo(this.layer,
+        final var createRecordUndo = new MergeCreateRecordUndo(this.layer,
           mergeableRecord);
         multipleUndo.addEdit(createRecordUndo);
         for (final MergeOriginalRecord originalRecord : mergeableRecord.originalRecords) {

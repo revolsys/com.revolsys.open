@@ -1,7 +1,6 @@
 package com.revolsys.jdbc.io;
 
-import org.jeometry.common.io.PathName;
-
+import com.revolsys.io.PathName;
 import com.revolsys.record.schema.RecordDefinitionImpl;
 
 public class JdbcRecordDefinition extends RecordDefinitionImpl {
@@ -53,7 +52,10 @@ public class JdbcRecordDefinition extends RecordDefinitionImpl {
   public String getTableAlias() {
     final String tableAlias = super.getTableAlias();
     if (tableAlias == null) {
-      return this.dbTableName;
+      if (this.dbTableName == null) {
+        return null;
+      }
+      return this.dbTableName.replace("\"", "");
     }
     return tableAlias;
   }

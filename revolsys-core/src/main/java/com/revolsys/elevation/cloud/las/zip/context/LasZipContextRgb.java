@@ -1,12 +1,11 @@
 package com.revolsys.elevation.cloud.las.zip.context;
 
-import org.jeometry.common.number.Integers;
-
 import com.revolsys.elevation.cloud.las.pointformat.LasPoint;
 import com.revolsys.math.arithmeticcoding.ArithmeticCodingCodec;
 import com.revolsys.math.arithmeticcoding.ArithmeticDecoder;
 import com.revolsys.math.arithmeticcoding.ArithmeticEncoder;
 import com.revolsys.math.arithmeticcoding.ArithmeticModel;
+import com.revolsys.number.Integers;
 
 public class LasZipContextRgb {
 
@@ -49,7 +48,7 @@ public class LasZipContextRgb {
     }
 
     this.lastRgb.setValues(point);
-    ;
+
   }
 
   public void initRgb(final ArithmeticCodingCodec codec, final RgbUpperLower rgb) {

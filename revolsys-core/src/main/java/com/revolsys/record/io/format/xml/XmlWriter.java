@@ -15,6 +15,7 @@
  */
 package com.revolsys.record.io.format.xml;
 
+import module java.xml;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.Writer;
@@ -27,15 +28,12 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 
-import javax.xml.namespace.QName;
-
-import org.jeometry.common.data.type.DataTypes;
-import org.jeometry.common.exception.Exceptions;
-import org.jeometry.common.number.Doubles;
-import org.jeometry.common.number.Floats;
-import org.jeometry.common.number.Numbers;
-
+import com.revolsys.data.type.DataTypes;
+import com.revolsys.exception.Exceptions;
 import com.revolsys.io.FileUtil;
+import com.revolsys.number.Doubles;
+import com.revolsys.number.Floats;
+import com.revolsys.number.Numbers;
 import com.revolsys.util.Property;
 
 /**
@@ -117,44 +115,72 @@ public class XmlWriter extends Writer {
     }
   }
 
+  private static String charToAttributeEscapeString(final char ch) {
+    return switch (ch) {
+      case 0 -> "";
+      case '&' -> "&amp;";
+      case '<' -> "&lt;";
+      case '>' -> "&gt;";
+      case '"' -> "&quot;";
+      case 9 -> "&#09;";
+      case 10 -> "&#10;";
+      case 13 -> "&#13;";
+      case 0xFFFE -> "�";
+      case 0xFFFF -> "�";
+      default -> {
+        // Reject all other control characters
+        if (ch < 32) {
+          yield "�";
+        } else {
+          yield null;
+        }
+      }
+    };
+  }
+
+  public static String charToHex(final char ch) {
+    final var hexString = Integer.toHexString(ch);
+    if (hexString.length() % 2 == 1) {
+      return "0" + hexString;
+    } else {
+      return hexString;
+    }
+  }
+
+  private static String charToTextEscapeString(final char ch) {
+    return switch (ch) {
+      case 0 -> "";
+      case '&' -> "&amp;";
+      case '<' -> "&lt;";
+      case '>' -> "&gt;";
+      case 9 -> null;
+      case 10 -> null;
+      case 13 -> null;
+      case 0xFFFE -> "�";
+      case 0xFFFF -> "�";
+      default -> {
+        // Reject all other control characters
+        if (ch < 32) {
+          yield "�";
+        } else {
+          yield null;
+        }
+      }
+    };
+  }
+
+  private static String toCharacterReference(final char ch) {
+    return "&#x" + charToHex(ch) + ";";
+  }
+
   public static void writeAttributeContent(final Writer out, final String buffer) {
     try {
 
       final int lastIndex = buffer.length();
       int index = 0;
-      String escapeString = null;
       for (int i = 0; i < lastIndex; i++) {
         final char ch = buffer.charAt(index);
-        switch (ch) {
-          case '&':
-            escapeString = "&amp;";
-          break;
-          case '<':
-            escapeString = "&lt;";
-          break;
-          case '>':
-            escapeString = "&gt;";
-          break;
-          case '"':
-            escapeString = "&quot;";
-          break;
-          case 9:
-            escapeString = "&#9;";
-          break;
-          case 10:
-            escapeString = "&#10;";
-          break;
-          case 13:
-            escapeString = "&#13;";
-          break;
-          default:
-            // Reject all other control characters
-            if (ch < 32) {
-              throw new IllegalStateException(
-                "character " + Integer.toString(ch) + " is not allowed in output");
-            }
-          break;
-        }
+        var escapeString = charToAttributeEscapeString(ch);
         if (escapeString != null) {
           if (i > index) {
             out.write(buffer, index, i - index);
@@ -168,7 +194,7 @@ public class XmlWriter extends Writer {
         out.write(buffer, index, lastIndex - index);
       }
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -177,32 +203,9 @@ public class XmlWriter extends Writer {
     try {
       int index = offest;
       final int lastIndex = index + length;
-      String escapeString = null;
       for (int i = index; i < lastIndex; i++) {
         final char ch = buffer[i];
-        switch (ch) {
-          case '&':
-            escapeString = "&amp;";
-          break;
-          case '<':
-            escapeString = "&lt;";
-          break;
-          case '>':
-            escapeString = "&gt;";
-          break;
-          case 9:
-          case 10:
-          case 13:
-          // Accept these control characters
-          break;
-          default:
-            // Reject all other control characters
-            if (ch < 32) {
-              throw new IllegalStateException(
-                "character " + Integer.toString(ch) + " is not allowed in output");
-            }
-          break;
-        }
+        var escapeString = charToTextEscapeString(ch);
         if (escapeString != null) {
           if (i > index) {
             out.write(buffer, index, i - index);
@@ -216,7 +219,7 @@ public class XmlWriter extends Writer {
         out.write(buffer, index, lastIndex - index);
       }
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -231,32 +234,9 @@ public class XmlWriter extends Writer {
     try {
       int index = offest;
       final int lastIndex = index + length;
-      String escapeString = null;
       for (int i = index; i < lastIndex; i++) {
         final char ch = buffer.charAt(i);
-        switch (ch) {
-          case '&':
-            escapeString = "&amp;";
-          break;
-          case '<':
-            escapeString = "&lt;";
-          break;
-          case '>':
-            escapeString = "&gt;";
-          break;
-          case 9:
-          case 10:
-          case 13:
-          // Accept these control characters
-          break;
-          default:
-            // Reject all other control characters
-            if (ch < 32) {
-              throw new IllegalStateException(
-                "character " + Integer.toString(ch) + " is not allowed in output");
-            }
-          break;
-        }
+        var escapeString = charToTextEscapeString(ch);
         if (escapeString != null) {
           if (i > index) {
             out.write(buffer, index, i - index);
@@ -270,7 +250,7 @@ public class XmlWriter extends Writer {
         out.write(buffer, index, lastIndex - index);
       }
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -361,6 +341,54 @@ public class XmlWriter extends Writer {
   public XmlWriter(final Writer out, final boolean useNamespaces) {
     this.out = out;
     this.useNamespaces = useNamespaces;
+  }
+
+  @Override
+  public XmlWriter append(final char ch) {
+    closeStartTag();
+    appendChar(ch);
+    return this;
+  }
+
+  @Override
+  public XmlWriter append(final CharSequence csq) throws IOException {
+    return text(csq);
+  }
+
+  /**
+   * Write content for an element to the output, escaping the characters that
+   * are used within markup. This method will escape characters ' <', '>' and
+   * '&'. Note the XML 1.0 standard does allow '>' to be used unless it is part
+   * of "]]>" for simplicity it is allways escaped in this implementation.
+   *
+   * @param characters The character buffer to write
+   * @param offest The offset in the character data to write
+   * @param length The number of characters to write.
+   * @return
+   * @throws IOException If an I/O exception occurs.
+   */
+  @Override
+  public XmlWriter append(final CharSequence characters, final int offest, final int length) {
+    closeStartTag();
+    final int lastIndex = offest + length;
+    for (int i = offest; i < lastIndex; i++) {
+      final char ch = characters.charAt(i);
+      appendChar(ch);
+    }
+    return this;
+  }
+
+  private void appendChar(final char ch) {
+    try {
+      final var escapeString = charToTextEscapeString(ch);
+      if (escapeString == null) {
+        this.out.append(ch);
+      } else {
+        this.out.append(escapeString);
+      }
+    } catch (final IOException e) {
+      throw Exceptions.toRuntimeException(e);
+    }
   }
 
   /**
@@ -472,7 +500,8 @@ public class XmlWriter extends Writer {
               prefix = "p" + ++this.prefixNum;
             }
             this.namespacePrefixMap.put(namespaceUri, prefix);
-            this.elementStack.getFirst().addFieldDefinedNamespace(namespaceUri);
+            this.elementStack.getFirst()
+              .addFieldDefinedNamespace(namespaceUri);
             writeNamespaceAttribute(namespaceUri, prefix);
           }
         }
@@ -483,7 +512,17 @@ public class XmlWriter extends Writer {
         this.out.write('"');
       }
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
+    }
+  }
+
+  public void attribute(final String name) {
+    try {
+      checkWriteAttribute();
+      this.out.write(' ');
+      this.out.write(name);
+    } catch (final IOException e) {
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -506,7 +545,7 @@ public class XmlWriter extends Writer {
         this.out.write('"');
       }
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -525,7 +564,7 @@ public class XmlWriter extends Writer {
       this.out.write("]]>");
       setElementHasContent();
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -596,7 +635,7 @@ public class XmlWriter extends Writer {
       this.out.flush();
       this.out.close();
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -615,7 +654,7 @@ public class XmlWriter extends Writer {
         this.writingStartTag = false;
       }
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -641,7 +680,7 @@ public class XmlWriter extends Writer {
       this.canWriteXmlDeclaration = false;
       setElementHasContent();
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -659,7 +698,7 @@ public class XmlWriter extends Writer {
       this.canWriteXmlDeclaration = false;
       this.docTypeWritten = true;
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -685,7 +724,7 @@ public class XmlWriter extends Writer {
       this.canWriteXmlDeclaration = false;
       this.docTypeWritten = true;
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -710,7 +749,7 @@ public class XmlWriter extends Writer {
       this.canWriteXmlDeclaration = false;
       this.docTypeWritten = true;
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -774,7 +813,10 @@ public class XmlWriter extends Writer {
    * @throws IOException If there was a problem writing the element.
    */
   public void endTag() {
-    endTag(getCurrentTag().getElement());
+    final var currentTag = getCurrentTag();
+    if (currentTag != null) {
+      endTag(currentTag.getElement());
+    }
   }
 
   /**
@@ -810,7 +852,7 @@ public class XmlWriter extends Writer {
         this.elementHasContent = false;
       }
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -833,11 +875,11 @@ public class XmlWriter extends Writer {
     try {
       closeStartTag();
       this.out.write("&#");
-      this.out.write(ch);
+      this.out.write(charToHex(ch));
       this.out.write(';');
       setElementHasContent();
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -855,7 +897,7 @@ public class XmlWriter extends Writer {
       this.out.write(';');
       setElementHasContent();
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -872,7 +914,7 @@ public class XmlWriter extends Writer {
       }
       this.out.flush();
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -957,7 +999,7 @@ public class XmlWriter extends Writer {
       closeStartTag();
       this.out.write(this.newLine);
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -997,7 +1039,7 @@ public class XmlWriter extends Writer {
       }
       this.out.write("?>");
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -1007,9 +1049,7 @@ public class XmlWriter extends Writer {
   private void removeCurrentTag() {
     if (!this.endingDocument) {
       final TagConfiguration tag = this.elementStack.removeFirst();
-      final Iterator<String> namespaceUris = tag.getFieldDefinedNamespaces().iterator();
-      while (namespaceUris.hasNext()) {
-        final String namespaceUri = namespaceUris.next();
+      for (final String namespaceUri : tag.getFieldDefinedNamespaces()) {
         this.namespacePrefixMap.remove(namespaceUri);
       }
     }
@@ -1069,7 +1109,7 @@ public class XmlWriter extends Writer {
    * @throws IOException If there was a problem writing the XML Declaration.
    */
   public void startDocument() {
-    startDocument(null, null, null);
+    startDocument("UTF-8", "1.1", null);
   }
 
   /**
@@ -1079,7 +1119,7 @@ public class XmlWriter extends Writer {
    * @throws IOException If there was a problem writing the XML Declaration.
    */
   public void startDocument(final String encoding) {
-    startDocument(encoding, null, null);
+    startDocument(encoding, "1.1", null);
   }
 
   /**
@@ -1150,7 +1190,7 @@ public class XmlWriter extends Writer {
       this.xmlDeclarationWritten = true;
       this.canWriteXmlDeclaration = false;
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -1171,7 +1211,7 @@ public class XmlWriter extends Writer {
       writeName(element, false);
       this.elementHasContent = false;
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -1224,13 +1264,26 @@ public class XmlWriter extends Writer {
    * Write a portion of the character buffer to the outpu, escaping special
    * characters.
    *
-   * @param buffer The buffer to write.
+   * @param chars The buffer to write.
    * @param offset The starting offset in the buffer.
    * @param length The number of characters to write.
    */
-  public void text(final char[] buffer, final int offset, final int length) {
+  public void text(final char[] chars, final int offset, final int length) {
     closeStartTag();
-    writeElementContent(buffer, offset, length);
+    writeElementContent(chars, offset, length);
+    setElementHasContent();
+  }
+
+  public XmlWriter text(final CharSequence text) {
+    if (text != null) {
+      text(text, 0, text.length());
+    }
+    return this;
+  }
+
+  public void text(final CharSequence chars, final int offset, final int length) {
+    closeStartTag();
+    writeElementContent(chars, offset, length);
     setElementHasContent();
   }
 
@@ -1299,10 +1352,11 @@ public class XmlWriter extends Writer {
    *
    * @param text The text to write
    */
-  public void text(final String text) {
+  public XmlWriter text(final String text) {
     if (text != null) {
-      text(text.toCharArray(), 0, text.length());
+      text(text, 0, text.length());
     }
+    return this;
   }
 
   public void textLn(final String text) {
@@ -1336,7 +1390,7 @@ public class XmlWriter extends Writer {
       this.out.write(buffer, offset, length);
       setElementHasContent();
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -1353,7 +1407,7 @@ public class XmlWriter extends Writer {
       this.out.write(character);
       setElementHasContent();
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -1397,39 +1451,9 @@ public class XmlWriter extends Writer {
     try {
       final int lastIndex = offset + length;
       int index = offset;
-      String escapeString = null;
       for (int i = offset; i < lastIndex; i++) {
         final char ch = buffer[i];
-        switch (ch) {
-          case '&':
-            escapeString = "&amp;";
-          break;
-          case '<':
-            escapeString = "&lt;";
-          break;
-          case '>':
-            escapeString = "&gt;";
-          break;
-          case '"':
-            escapeString = "&quot;";
-          break;
-          case 9:
-            escapeString = "&#9;";
-          break;
-          case 10:
-            escapeString = "&#10;";
-          break;
-          case 13:
-            escapeString = "&#13;";
-          break;
-          default:
-            // Reject all other control characters
-            if (ch < 32) {
-              throw new IllegalStateException(
-                "character " + Integer.toString(ch) + " is not allowed in output");
-            }
-          break;
-        }
+        var escapeString = charToAttributeEscapeString(ch);
         if (escapeString != null) {
           if (i > index) {
             this.out.write(buffer, index, i - index);
@@ -1443,7 +1467,7 @@ public class XmlWriter extends Writer {
         this.out.write(buffer, index, lastIndex - index);
       }
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -1472,32 +1496,9 @@ public class XmlWriter extends Writer {
     try {
       int index = offest;
       final int lastIndex = index + length;
-      String escapeString = null;
       for (int i = index; i < lastIndex; i++) {
         final char ch = buffer[i];
-        switch (ch) {
-          case '&':
-            escapeString = "&amp;";
-          break;
-          case '<':
-            escapeString = "&lt;";
-          break;
-          case '>':
-            escapeString = "&gt;";
-          break;
-          case 9:
-          case 10:
-          case 13:
-          // Accept these control characters
-          break;
-          default:
-            // Reject all other control characters
-            if (ch < 32) {
-              throw new IllegalStateException(
-                "character " + Integer.toString(ch) + " is not allowed in output");
-            }
-          break;
-        }
+        var escapeString = charToTextEscapeString(ch);
         if (escapeString != null) {
           if (i > index) {
             this.out.write(buffer, index, i - index);
@@ -1511,7 +1512,42 @@ public class XmlWriter extends Writer {
         this.out.write(buffer, index, lastIndex - index);
       }
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
+    }
+  }
+
+  /**
+   * Write content for an element to the output, escaping the characters that
+   * are used within markup. This method will escape characters ' <', '>' and
+   * '&'. Note the XML 1.0 standard does allow '>' to be used unless it is part
+   * of "]]>" for simplicity it is allways escaped in this implementation.
+   *
+   * @param chars The character buffer to write
+   * @param offest The offset in the character data to write
+   * @param length The number of characters to write.
+   * @throws IOException If an I/O exception occurs.
+   */
+  protected void writeElementContent(final CharSequence chars, final int offest, final int length) {
+    try {
+      int index = offest;
+      final int lastIndex = index + length;
+      for (int i = index; i < lastIndex; i++) {
+        final char ch = chars.charAt(i);
+        var escapeString = charToTextEscapeString(ch);
+        if (escapeString != null) {
+          if (i > index) {
+            this.out.append(chars, index, i);
+          }
+          this.out.write(escapeString);
+          escapeString = null;
+          index = i + 1;
+        }
+      }
+      if (lastIndex > index) {
+        this.out.append(chars, index, lastIndex);
+      }
+    } catch (final IOException e) {
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -1534,7 +1570,7 @@ public class XmlWriter extends Writer {
         }
       }
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -1559,7 +1595,7 @@ public class XmlWriter extends Writer {
         this.elementsStarted = true;
       }
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -1586,7 +1622,7 @@ public class XmlWriter extends Writer {
       final String name = qName.getLocalPart();
       this.out.write(name);
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -1603,7 +1639,7 @@ public class XmlWriter extends Writer {
       writeAttributeValue(namespaceUri);
       this.out.write('"');
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 

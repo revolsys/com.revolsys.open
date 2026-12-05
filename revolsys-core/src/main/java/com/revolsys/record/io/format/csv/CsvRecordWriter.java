@@ -5,15 +5,15 @@ import java.io.Writer;
 import java.util.Collection;
 import java.util.Map;
 
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.exception.Exceptions;
-
+import com.revolsys.collection.json.Json;
+import com.revolsys.collection.json.JsonObject;
+import com.revolsys.collection.json.JsonType;
+import com.revolsys.collection.json.Jsonable;
+import com.revolsys.data.type.DataType;
+import com.revolsys.exception.Exceptions;
 import com.revolsys.geometry.model.Geometry;
 import com.revolsys.io.AbstractRecordWriter;
 import com.revolsys.record.Record;
-import com.revolsys.record.io.format.json.JsonList;
-import com.revolsys.record.io.format.json.JsonObject;
-import com.revolsys.record.io.format.json.JsonType;
 import com.revolsys.record.io.format.wkt.EWktWriter;
 import com.revolsys.record.schema.FieldDefinition;
 import com.revolsys.record.schema.RecordDefinitionProxy;
@@ -29,9 +29,9 @@ public class CsvRecordWriter extends AbstractRecordWriter {
 
   private boolean useQuotes;
 
-  private boolean useJson;
-
   private boolean paused = false;
+
+  private boolean jsonFormat = true;
 
   private String newLine = "\n";
 
@@ -69,7 +69,7 @@ public class CsvRecordWriter extends AbstractRecordWriter {
       }
       this.out.write(this.newLine);
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -98,7 +98,7 @@ public class CsvRecordWriter extends AbstractRecordWriter {
       try {
         this.out.flush();
       } catch (final IOException e) {
-        throw Exceptions.wrap(e);
+        throw Exceptions.toRuntimeException(e);
       }
     }
 
@@ -139,16 +139,16 @@ public class CsvRecordWriter extends AbstractRecordWriter {
     this.ewkt = ewkt;
   }
 
+  public void setJsonFormat(final boolean jsonFormat) {
+    this.jsonFormat = jsonFormat;
+  }
+
   public void setMaxFieldLength(final int maxFieldLength) {
     this.maxFieldLength = maxFieldLength;
   }
 
   public void setNewLine(final String newLine) {
     this.newLine = newLine;
-  }
-
-  public void setUseJson(final boolean useJson) {
-    this.useJson = useJson;
   }
 
   public void setUseQuotes(final boolean useQuotes) {
@@ -224,36 +224,42 @@ public class CsvRecordWriter extends AbstractRecordWriter {
               EWktWriter.write(out, geometry, this.ewkt);
             }
           } else if (value != null) {
-            if (this.useJson && value instanceof JsonType) {
-              final String string = ((JsonType)value).toJsonString(false);
-              string(string);
-            } else if (this.useJson && value instanceof Collection) {
-              final JsonList list = JsonList.array((Collection<?>)value);
-              final String string = list.toJsonString(false);
-              string(string);
-            } else if (this.useJson && value instanceof Map) {
-              final JsonObject map = JsonObject.hash((Map<String, ?>)value);
-              final String string = map.toJsonString(false);
-              string(string);
-            } else {
-              final DataType dataType = field.getDataType();
-              final String stringValue = dataType.toString(value);
-
-              if (this.useQuotes && dataType.isRequiresQuotes()) {
-                string(stringValue);
+            String stringValue;
+            final DataType dataType = field.getDataType();
+            if (this.jsonFormat) {
+              if (value instanceof final CharSequence string) {
+                stringValue = string.toString();
+              } else if (value instanceof final JsonType json) {
+                stringValue = json.toJsonString(false);
+              } else if (value instanceof final Collection<?> collection) {
+                final StringBuilder s = new StringBuilder();
+                Json.appendJson(collection, s);
+                stringValue = s.toString();
+              } else if (value instanceof final Jsonable json) {
+                stringValue = json.toJsonString(false);
+              } else if (value instanceof Map) {
+                final JsonObject map = JsonObject.hash((Map<String, ?>)value);
+                stringValue = map.toJsonString(false);
               } else {
-                int length = stringValue.length();
-                if (length > this.maxFieldLength) {
-                  length = this.maxFieldLength;
-                }
-                out.write(stringValue, 0, length);
+                stringValue = dataType.toString(value);
               }
+            } else {
+              stringValue = dataType.toString(value);
+            }
+            if (this.useQuotes && dataType.isRequiresQuotes()) {
+              string(stringValue);
+            } else {
+              int length = stringValue.length();
+              if (length > this.maxFieldLength) {
+                length = this.maxFieldLength;
+              }
+              out.write(stringValue, 0, length);
             }
           }
         }
         out.write(this.newLine);
       } catch (final IOException e) {
-        throw Exceptions.wrap(e);
+        throw Exceptions.toRuntimeException(e);
       }
     }
   }

@@ -1,18 +1,10 @@
 {
-  "protectedBranches":[
-    "main"
-  ],
-  "repositories":[
-    {
-      "path": "jeometry",
-      "remotes": {
-        "upstream": "jeometry-org/jeometry"
-      }
-    },
+  "protectedBranches": ["main"],
+  "repositories": [
     {
       "path": "revolsys",
       "remotes": {
-        "upstream": "revolsys/com.revolsys.open"
+        "origin": "revolsys/com.revolsys.open"
       }
     }
   ]

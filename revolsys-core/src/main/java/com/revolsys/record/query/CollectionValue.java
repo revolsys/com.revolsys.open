@@ -1,16 +1,15 @@
 package com.revolsys.record.query;
 
-import java.io.IOException;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.exception.Exceptions;
+import java.util.Map;
 
 import com.revolsys.collection.map.MapEx;
+import com.revolsys.data.type.DataType;
+import com.revolsys.exception.Exceptions;
 import com.revolsys.jdbc.field.JdbcFieldDefinition;
 import com.revolsys.jdbc.field.JdbcFieldDefinitions;
 import com.revolsys.record.code.CodeTable;
@@ -29,52 +28,76 @@ public class CollectionValue extends AbstractMultiQueryValue {
     this(null, values);
   }
 
+  public CollectionValue(final ColumnReference field) {
+    setColumn(field);
+  }
+
   public CollectionValue(final ColumnReference field, final Collection<? extends Object> values) {
-    setFieldDefinition((FieldDefinition)field);
+    this(field);
     for (final Object value : values) {
       QueryValue queryValue;
-      if (value instanceof QueryValue) {
-        queryValue = (QueryValue)value;
+      if (value instanceof final QueryValue qv) {
+        queryValue = qv;
+        if (field != null) {
+          qv.setColumn(field);
+        }
       } else {
-        queryValue = Value.newValue(value);
+        queryValue = Value.newValue(field, value);
       }
       addValue(queryValue);
     }
   }
 
   @Override
-  public void appendDefaultSql(final Query query, final RecordStore recordStore,
-    final Appendable buffer) {
-    try {
-      buffer.append('(');
-
-      final QueryValue[] values = this.values;
-      final int valueCount = values.length;
-      for (int i = 0; i < valueCount; i++) {
-        if (i > 0) {
-          buffer.append(", ");
-        }
-
-        final QueryValue queryValue = values[i];
-        if (queryValue instanceof Value) {
-          if (this.jdbcField == null) {
-            queryValue.appendSql(query, recordStore, buffer);
-          } else {
-            this.jdbcField.addSelectStatementPlaceHolder(buffer);
-          }
-        } else {
-          queryValue.appendSql(query, recordStore, buffer);
-        }
-
-      }
-      buffer.append(')');
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
-    }
+  public CollectionValue addValue(final QueryValue value) {
+    super.addValue(value);
+    return this;
   }
 
   @Override
-  public int appendParameters(int index, final PreparedStatement statement) {
+  public void appendDefaultSql(final QueryStatement statement, final RecordStore recordStore,
+    final SqlAppendable sql) {
+    sql.append('(');
+
+    final QueryValue[] values = this.values;
+    final int valueCount = values.length;
+    for (int i = 0; i < valueCount; i++) {
+      if (i > 0) {
+        sql.append(", ");
+      }
+
+      final QueryValue queryValue = values[i];
+      if (queryValue instanceof Value) {
+        final Value value = (Value)queryValue;
+        value.appendDefaultSql(statement, recordStore, sql);
+      } else {
+        queryValue.appendSql(statement, recordStore, sql);
+      }
+
+    }
+    sql.append(')');
+  }
+
+  @Override
+  public void appendOData(final StringBuilder s) {
+    s.append('(');
+
+    final QueryValue[] values = this.values;
+    final int valueCount = values.length;
+    for (int i = 0; i < valueCount; i++) {
+      if (i > 0) {
+        s.append(", ");
+      }
+
+      final QueryValue queryValue = values[i];
+      queryValue.appendOData(s);
+    }
+    s.append(')');
+  }
+
+  @Override
+  public int appendParameters(int index, final Map<String, Object> parameters,
+    final PreparedStatement statement) {
     for (final QueryValue queryValue : this.values) {
       JdbcFieldDefinition jdbcField = this.jdbcField;
       if (queryValue instanceof Value) {
@@ -86,10 +109,10 @@ public class CollectionValue extends AbstractMultiQueryValue {
         try {
           index = jdbcField.setPreparedStatementValue(statement, index, value);
         } catch (final SQLException e) {
-          throw Exceptions.wrap(e);
+          throw Exceptions.toRuntimeException(e);
         }
       } else {
-        index = queryValue.appendParameters(index, statement);
+        index = queryValue.appendParameters(index, parameters, statement);
       }
     }
     return index;
@@ -115,7 +138,7 @@ public class CollectionValue extends AbstractMultiQueryValue {
         if (codeTable != null) {
           value = codeTable.getIdentifier(value);
         }
-        value = Value.getValue(value);
+        value = Value.toValue(value);
         if (DataType.equal(valueTest, value)) {
           return true;
         }
@@ -164,7 +187,7 @@ public class CollectionValue extends AbstractMultiQueryValue {
         if (codeTable != null) {
           value = codeTable.getIdentifier(value);
         }
-        value = Value.getValue(value);
+        value = Value.toValue(value);
         values.add(value);
       }
     }
@@ -172,21 +195,24 @@ public class CollectionValue extends AbstractMultiQueryValue {
   }
 
   @Override
-  public void setFieldDefinition(final FieldDefinition field) {
-    this.field = field;
-    if (field == null) {
-      this.jdbcField = null;
+  public void setColumn(final ColumnReference column) {
+    this.jdbcField = null;
+    if (column == null) {
+      this.field = null;
     } else {
-      this.codeTable = this.field.getCodeTable();
-      if (field instanceof JdbcFieldDefinition) {
-        this.jdbcField = (JdbcFieldDefinition)field;
-      } else {
-        this.jdbcField = null;
-      }
-      for (final QueryValue queryValue : this.values) {
-        if (queryValue instanceof Value) {
-          final Value value = (Value)queryValue;
-          value.setFieldDefinition(this.jdbcField);
+      this.field = column.getFieldDefinition();
+      if (this.field != null) {
+        this.codeTable = this.field.getCodeTable();
+        if (column instanceof JdbcFieldDefinition) {
+          this.jdbcField = (JdbcFieldDefinition)column;
+        } else {
+          this.jdbcField = null;
+        }
+        for (final QueryValue queryValue : this.values) {
+          if (queryValue instanceof Value) {
+            final Value value = (Value)queryValue;
+            value.setColumn(column);
+          }
         }
       }
     }

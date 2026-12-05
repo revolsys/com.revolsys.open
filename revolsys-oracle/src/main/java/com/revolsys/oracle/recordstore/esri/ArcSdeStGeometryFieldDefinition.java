@@ -13,9 +13,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.exception.Exceptions;
-
+import com.revolsys.data.type.DataType;
+import com.revolsys.exception.Exceptions;
 import com.revolsys.geometry.model.BoundingBox;
 import com.revolsys.geometry.model.ClockDirection;
 import com.revolsys.geometry.model.Geometry;
@@ -26,7 +25,8 @@ import com.revolsys.geometry.model.Point;
 import com.revolsys.geometry.model.Polygon;
 import com.revolsys.jdbc.field.JdbcFieldDefinition;
 import com.revolsys.record.query.ColumnIndexes;
-import com.revolsys.record.query.Query;
+import com.revolsys.record.query.QueryStatement;
+import com.revolsys.record.query.SqlAppendable;
 import com.revolsys.record.schema.RecordDefinition;
 import com.revolsys.record.schema.RecordStore;
 
@@ -72,10 +72,10 @@ public class ArcSdeStGeometryFieldDefinition extends JdbcFieldDefinition {
   private final ArcSdeSpatialReference spatialReference;
 
   public ArcSdeStGeometryFieldDefinition(final String dbName, final String name,
-    final DataType type, final boolean required, final String description,
+    final DataType type, final String dbDataType, final boolean required, final String description,
     final Map<String, Object> properties, final ArcSdeSpatialReference spatialReference,
     final int axisCount) {
-    super(dbName, name, type, -1, 0, 0, required, description, properties);
+    super(dbName, name, type, -1, dbDataType, 0, 0, required, description, properties);
     this.spatialReference = spatialReference;
     final GeometryFactory geometryFactory = spatialReference.getGeometryFactory();
 
@@ -92,37 +92,31 @@ public class ArcSdeStGeometryFieldDefinition extends JdbcFieldDefinition {
   }
 
   @Override
-  public void addStatementPlaceHolder(final Appendable sql) {
-    try {
-      sql.append("SDE.ST_GEOMETRY(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
-    }
+  public void addStatementPlaceHolder(final SqlAppendable sql) {
+    sql.append("SDE.ST_GEOMETRY(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
   }
 
   @Override
-  public void appendSelect(final Query query, final RecordStore recordStore, final Appendable sql) {
-    try {
-      super.appendName(sql);
-      sql.append(".ENTITY, ");
-      super.appendName(sql);
-      sql.append(".NUMPTS, ");
-      super.appendName(sql);
-      sql.append(".POINTS");
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
-    }
+  public void appendSelect(final QueryStatement statement, final RecordStore recordStore,
+    final SqlAppendable sql) {
+    super.appendColumnName(sql);
+    sql.append(".ENTITY, ");
+    super.appendColumnName(sql);
+    sql.append(".NUMPTS, ");
+    super.appendColumnName(sql);
+    sql.append(".POINTS");
   }
 
   @Override
   public ArcSdeStGeometryFieldDefinition clone() {
-    return new ArcSdeStGeometryFieldDefinition(getDbName(), getName(), getDataType(), isRequired(),
-      getDescription(), getProperties(), this.spatialReference, this.axisCount);
+    return new ArcSdeStGeometryFieldDefinition(getDbName(), getName(), getDataType(),
+      getDbDataType(), isRequired(), getDescription(), getProperties(), this.spatialReference,
+      this.axisCount);
   }
 
   @Override
   public Object getValueFromResultSet(final RecordDefinition recordDefinition,
-    final ResultSet resultSet, final ColumnIndexes indexes, final boolean internStrings)
+    int fieldIndex, final ResultSet resultSet, final ColumnIndexes indexes, final boolean internStrings)
     throws SQLException {
     final int geometryType = resultSet.getInt(indexes.incrementAndGet());
     if (resultSet.wasNull()) {
@@ -146,7 +140,7 @@ public class ArcSdeStGeometryFieldDefinition extends JdbcFieldDefinition {
           geometryType, numPoints, xOffset, yOffset, xyScale, zOffset, zScale, mOffset, mScale);
         return geometry;
       } catch (final IOException e) {
-        throw Exceptions.wrap(e);
+        throw Exceptions.toRuntimeException(e);
       }
     }
   }

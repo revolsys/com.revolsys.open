@@ -1,15 +1,13 @@
 package com.revolsys.record.query;
 
-import java.io.IOException;
 import java.sql.PreparedStatement;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.exception.Exceptions;
-
 import com.revolsys.collection.map.MapEx;
+import com.revolsys.data.type.DataType;
 import com.revolsys.record.schema.RecordStore;
 
 public class AllColumns implements QueryValue {
@@ -24,25 +22,22 @@ public class AllColumns implements QueryValue {
   }
 
   @Override
-  public void appendDefaultSql(final Query query, final RecordStore recordStore,
-    final Appendable sql) {
-    try {
+  public void appendDefaultSql(final QueryStatement statement, final RecordStore recordStore,
+    final SqlAppendable sql) {
+    if (this.table != null) {
       this.table.appendColumnPrefix(sql);
-      sql.append("*");
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
-
     }
+    sql.append("*");
   }
 
   @Override
-  public int appendParameters(final int index, final PreparedStatement statement) {
+  public int appendParameters(final int index, Map<String, Object> parameters, final PreparedStatement statement) {
     return index;
   }
 
-  protected void appendValue(final StringBuilder sql, final Query query,
-    final RecordStore recordStore) {
-    appendDefaultSql(query, recordStore, sql);
+  protected void appendValue(final QueryStatement statement, final RecordStore recordStore,
+    final SqlAppendable sql) {
+    appendDefaultSql(statement, recordStore, sql);
   }
 
   @Override
@@ -90,7 +85,7 @@ public class AllColumns implements QueryValue {
 
   @Override
   public String toString() {
-    final StringBuilder string = new StringBuilder();
+    final StringBuilderSqlAppendable string = SqlAppendable.stringBuilder();
     if (this.table != null) {
       this.table.appendColumnPrefix(string);
     }

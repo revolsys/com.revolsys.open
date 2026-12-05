@@ -1,22 +1,23 @@
 package com.revolsys.jdbc.field;
 
-import java.io.IOException;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.sql.Types;
+import java.util.List;
 import java.util.Map;
 
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.exception.Exceptions;
-
+import com.revolsys.data.type.DataType;
+import com.revolsys.data.type.DataTypes;
 import com.revolsys.jdbc.io.AbstractJdbcRecordStore;
 import com.revolsys.jdbc.io.JdbcRecordDefinition;
 import com.revolsys.record.Record;
 import com.revolsys.record.query.ColumnIndexes;
+import com.revolsys.record.query.SqlAppendable;
 import com.revolsys.record.schema.FieldDefinition;
 import com.revolsys.record.schema.RecordDefinition;
+import com.revolsys.record.schema.RecordStore;
 
 public class JdbcFieldDefinition extends FieldDefinition {
   private String dbName;
@@ -25,16 +26,19 @@ public class JdbcFieldDefinition extends FieldDefinition {
 
   private int sqlType;
 
+  private String dbDataType;
+
   JdbcFieldDefinition() {
     setName(JdbcFieldDefinitions.UNKNOWN);
   }
 
   public JdbcFieldDefinition(final String dbName, final String name, final DataType type,
-    final int sqlType, final int length, final int scale, final boolean required,
-    final String description, final Map<String, Object> properties) {
+    final int sqlType, final String dbDataType, final int length, final int scale,
+    final boolean required, final String description, final Map<String, Object> properties) {
     super(name, type, length, scale, required, description, properties);
     this.dbName = dbName;
     this.sqlType = sqlType;
+    this.dbDataType = dbDataType;
   }
 
   @Override
@@ -42,57 +46,68 @@ public class JdbcFieldDefinition extends FieldDefinition {
     final JdbcRecordDefinition recordDefinition, final ResultSetMetaData metaData,
     final ColumnIndexes columnIndexes) throws SQLException {
     final int columnIndex = columnIndexes.incrementAndGet();
-    final String name = metaData.getColumnName(columnIndex);
+    final String baseName = metaData.getColumnName(columnIndex);
+    var name = baseName;
+    var i = 0;
+    while (recordDefinition.hasField(name)) {
+      name = baseName + (++i);
+    }
     final JdbcFieldDefinition newField = clone();
     newField.setName(name);
     recordDefinition.addField(newField);
     return newField;
   }
 
-  public void addInsertStatementPlaceHolder(final StringBuilder sql, final boolean generateKeys) {
+  public void addInsertStatementPlaceHolder(final SqlAppendable sql, final boolean generateKeys) {
     addStatementPlaceHolder(sql);
   }
 
-  public void addSelectStatementPlaceHolder(final Appendable sql) throws IOException {
+  public void addSelectStatementPlaceHolder(final SqlAppendable sql) {
     addStatementPlaceHolder(sql);
   }
 
-  public void addStatementPlaceHolder(final Appendable sql) {
-    try {
-      sql.append('?');
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
-    }
+  public void addStatementPlaceHolder(final SqlAppendable sql) {
+    sql.append('?');
   }
 
   @Override
-  public void appendColumnName(final Appendable sql) {
+  public void appendColumnName(final SqlAppendable sql) {
     appendColumnName(sql, this.quoteName);
   }
 
   @Override
-  public void appendColumnName(final Appendable sql, boolean quoteName) {
-    try {
-      quoteName |= this.quoteName;
-      if (quoteName) {
-        sql.append('"');
-      }
-      final String dbName = getDbName();
-      sql.append(dbName);
-      if (quoteName) {
-        sql.append('"');
-      }
-    } catch (final IOException e) {
-      Exceptions.throwUncheckedException(e);
+  public void appendColumnName(final SqlAppendable sql, boolean quoteName) {
+    quoteName |= this.quoteName;
+    if (quoteName) {
+      sql.append('"');
+    }
+    final String dbName = getDbName();
+    sql.append(dbName);
+    if (quoteName) {
+      sql.append('"');
+    }
+  }
+
+  public void appendSqlValue(final SqlAppendable sql, final RecordStore recordStore,
+    final Object queryValue) {
+    if (recordStore == null) {
+      RecordStore.appendDefaultSql(sql, queryValue);
+    } else {
+      recordStore.appendSqlValue(sql, queryValue);
     }
   }
 
   @Override
   public JdbcFieldDefinition clone() {
     final JdbcFieldDefinition clone = new JdbcFieldDefinition(this.dbName, getName(), getDataType(),
-      getSqlType(), getLength(), getScale(), isRequired(), getDescription(), getProperties());
+      getSqlType(), getDbDataType(), getLength(), getScale(), isRequired(), getDescription(),
+      getProperties());
     postClone(clone);
     return clone;
+  }
+
+  public String getDbDataType() {
+    return this.dbDataType;
   }
 
   public String getDbName() {
@@ -104,10 +119,14 @@ public class JdbcFieldDefinition extends FieldDefinition {
   }
 
   @Override
-  public Object getValueFromResultSet(final RecordDefinition recordDefinition,
+  public Object getValueFromResultSet(final RecordDefinition recordDefinition, final int fieldIndex,
     final ResultSet resultSet, final ColumnIndexes indexes, final boolean internStrings)
     throws SQLException {
     return resultSet.getObject(indexes.incrementAndGet());
+  }
+
+  public boolean isCollateable() {
+    return getDataType() == DataTypes.STRING;
   }
 
   public boolean isQuoteName() {
@@ -158,6 +177,11 @@ public class JdbcFieldDefinition extends FieldDefinition {
     return setInsertPreparedStatementValue(statement, parameterIndex, value);
   }
 
+  public int setPreparedStatementArray(final PreparedStatement statement, final int parameterIndex,
+    final List<?> values) throws SQLException {
+    throw new UnsupportedOperationException();
+  }
+
   public int setPreparedStatementValue(final PreparedStatement statement, final int parameterIndex,
     final Object value) throws SQLException {
     if (value == null) {
@@ -175,4 +199,5 @@ public class JdbcFieldDefinition extends FieldDefinition {
   public void setSqlType(final int sqlType) {
     this.sqlType = sqlType;
   }
+
 }

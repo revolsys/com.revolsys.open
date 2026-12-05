@@ -13,6 +13,8 @@ import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
+import com.revolsys.collection.json.JsonObject;
+import com.revolsys.collection.json.JsonObjectHash;
 import com.revolsys.collection.map.MapEx;
 import com.revolsys.elevation.cloud.PointCloud;
 import com.revolsys.elevation.cloud.las.pointformat.LasPoint;
@@ -25,17 +27,15 @@ import com.revolsys.elevation.tin.quadedge.QuadEdgeDelaunayTinBuilder;
 import com.revolsys.geometry.model.BoundingBox;
 import com.revolsys.geometry.model.GeometryFactory;
 import com.revolsys.geometry.model.Point;
-import com.revolsys.io.BaseCloseable;
+import com.revolsys.io.MapSerializer;
 import com.revolsys.io.StringWriter;
 import com.revolsys.io.ZipUtil;
-import com.revolsys.io.channels.ChannelReader;
+import com.revolsys.io.channels.AbstractDataReader;
 import com.revolsys.io.channels.DataReader;
-import com.revolsys.io.map.MapSerializer;
 import com.revolsys.properties.BaseObjectWithProperties;
 import com.revolsys.record.io.format.html.HtmlWriter;
-import com.revolsys.record.io.format.json.JsonObject;
-import com.revolsys.record.io.format.json.JsonObjectHash;
 import com.revolsys.spring.resource.Resource;
+import com.revolsys.util.BaseCloseable;
 import com.revolsys.util.HtmlAttr;
 import com.revolsys.util.HtmlElem;
 import com.revolsys.util.Pair;
@@ -78,7 +78,7 @@ public class LasPointCloud extends BaseObjectWithProperties
 
   private List<LasPoint> points = new ArrayList<>();
 
-  private ChannelReader reader;
+  private AbstractDataReader reader;
 
   private Resource resource;
 
@@ -92,7 +92,8 @@ public class LasPointCloud extends BaseObjectWithProperties
     setProperties(properties);
     this.resource = resource;
     this.lasResource = resource;
-    if (resource.getFileNameExtension().equals("zip")) {
+    if (resource.getFileNameExtension()
+      .equals("zip")) {
       final Pair<Resource, GeometryFactory> result = ZipUtil
         .getZipResourceAndGeometryFactory(resource, ".las", this.geometryFactory);
       this.lasResource = result.getValue1();
@@ -229,7 +230,7 @@ public class LasPointCloud extends BaseObjectWithProperties
     if (this.allLoaded || !this.points.isEmpty()) {
       return this.points;
     } else {
-      ChannelReader reader = this.reader;
+      AbstractDataReader reader = this.reader;
       this.reader = null;
       if (reader == null) {
         reader = open();
@@ -275,7 +276,7 @@ public class LasPointCloud extends BaseObjectWithProperties
   public TriangulatedIrregularNetwork newTriangulatedIrregularNetwork() {
     final GeometryFactory geometryFactory = getGeometryFactory();
     final QuadEdgeDelaunayTinBuilder tinBuilder = new QuadEdgeDelaunayTinBuilder(geometryFactory);
-    forEachPoint((lasPoint) -> {
+    forEachPoint(lasPoint -> {
       tinBuilder.insertVertex(lasPoint);
     });
     final TriangulatedIrregularNetwork tin = tinBuilder.newTriangulatedIrregularNetwork();
@@ -301,8 +302,8 @@ public class LasPointCloud extends BaseObjectWithProperties
     }
   }
 
-  private ChannelReader open() {
-    final ChannelReader reader;
+  private AbstractDataReader open() {
+    final AbstractDataReader reader;
     if (this.lasResource == null) {
       reader = null;
     } else {

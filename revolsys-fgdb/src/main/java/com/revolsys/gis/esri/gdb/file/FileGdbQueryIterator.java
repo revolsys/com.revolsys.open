@@ -2,14 +2,13 @@ package com.revolsys.gis.esri.gdb.file;
 
 import java.util.NoSuchElementException;
 
-import org.jeometry.common.logging.Logs;
-
 import com.revolsys.collection.iterator.AbstractIterator;
 import com.revolsys.esri.filegdb.jni.Row;
 import com.revolsys.geometry.model.BoundingBox;
 import com.revolsys.geometry.model.GeometryFactory;
 import com.revolsys.gis.esri.gdb.file.capi.type.AbstractFileGdbFieldDefinition;
 import com.revolsys.gis.esri.gdb.file.convert.GeometryConverter;
+import com.revolsys.logging.Logs;
 import com.revolsys.record.Record;
 import com.revolsys.record.RecordFactory;
 import com.revolsys.record.RecordState;
@@ -74,7 +73,7 @@ public class FileGdbQueryIterator extends AbstractIterator<Record>
       this.closed = true;
     } else {
       this.recordStore = recordStore;
-      this.table = recordDefinition.getTableReference().connect();
+      this.table = recordDefinition.getEsriTableReference().connect();
       if ("*".equals(fields)) {
         this.fields = Strings.toString(this.recordDefinition.getFieldNames());
       } else {

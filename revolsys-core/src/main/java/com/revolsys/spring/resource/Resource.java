@@ -9,7 +9,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
-import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
 import java.io.Reader;
 import java.io.Writer;
@@ -22,6 +21,7 @@ import java.nio.channels.Channels;
 import java.nio.channels.ReadableByteChannel;
 import java.nio.channels.WritableByteChannel;
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -35,20 +35,22 @@ import java.util.function.Predicate;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
-import org.jeometry.common.data.type.DataTypes;
-import org.jeometry.common.exception.Exceptions;
-import org.jeometry.common.io.FileProxy;
-import org.jeometry.common.net.UrlProxy;
-
 import com.revolsys.collection.list.Lists;
+import com.revolsys.data.type.DataTypes;
+import com.revolsys.exception.Exceptions;
 import com.revolsys.io.FileNames;
+import com.revolsys.io.FileProxy;
 import com.revolsys.io.FileUtil;
-import com.revolsys.io.channels.ChannelReader;
+import com.revolsys.io.IoUtil;
+import com.revolsys.io.channels.AbstractDataReader;
 import com.revolsys.io.channels.ChannelWriter;
 import com.revolsys.io.channels.DataReader;
 import com.revolsys.io.file.Paths;
+import com.revolsys.net.UrlProxy;
 import com.revolsys.predicate.Predicates;
+import com.revolsys.record.io.BufferedWriterEx;
 import com.revolsys.util.Property;
+import com.revolsys.util.concurrent.Concurrent;
 
 public interface Resource extends org.springframework.core.io.Resource, FileProxy, UrlProxy {
   String CLASSPATH_URL_PREFIX = "classpath:";
@@ -137,7 +139,7 @@ public interface Resource extends org.springframework.core.io.Resource, FileProx
         try {
           return new UrlResource(springResource.getURL());
         } catch (final Exception e) {
-          throw Exceptions.wrap(e);
+          throw Exceptions.toRuntimeException(e);
         }
       }
     }
@@ -151,7 +153,7 @@ public interface Resource extends org.springframework.core.io.Resource, FileProx
         || location.indexOf(':') == -1) {
         return new PathResource(location);
       } else if (location.startsWith(CLASSPATH_URL_PREFIX)) {
-        final ClassLoader classLoader = Thread.currentThread().getContextClassLoader();
+        final ClassLoader classLoader = Concurrent.contextClassLoader();
         final String path = location.substring(CLASSPATH_URL_PREFIX.length());
         return new ClassPathResource(path, classLoader);
       } else {
@@ -183,7 +185,7 @@ public interface Resource extends org.springframework.core.io.Resource, FileProx
 
   default String contentsAsString() {
     final Reader reader = newReader();
-    return FileUtil.getString(reader);
+    return IoUtil.getString(reader);
   }
 
   default boolean copyFrom(final InputStream in) {
@@ -196,11 +198,11 @@ public interface Resource extends org.springframework.core.io.Resource, FileProx
         if (out == null) {
           return false;
         } else {
-          FileUtil.copy(in2, out);
+          IoUtil.copy(in2, out);
           return true;
         }
       } catch (final IOException e) {
-        throw Exceptions.wrap(e);
+        throw Exceptions.toRuntimeException(e);
       }
     }
   }
@@ -223,7 +225,7 @@ public interface Resource extends org.springframework.core.io.Resource, FileProx
           return copyFrom(in);
         }
       } catch (final IOException e) {
-        throw Exceptions.wrap(e);
+        throw Exceptions.toRuntimeException(e);
       }
     }
   }
@@ -232,9 +234,9 @@ public interface Resource extends org.springframework.core.io.Resource, FileProx
     try (
       final OutputStream out2 = out;
       final InputStream in = newBufferedInputStream();) {
-      FileUtil.copy(in, out2);
+      IoUtil.copy(in, out2);
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -368,7 +370,7 @@ public interface Resource extends org.springframework.core.io.Resource, FileProx
         final File file = FileUtil.newTempFile(baseName, "." + fileNameExtension);
         try (
           InputStream inputStream = getInputStream()) {
-          FileUtil.copy(inputStream, file);
+          IoUtil.copy(inputStream, file);
         } catch (final IOException e1) {
           throw Exceptions.wrap("Error downloading: " + this, e1);
         }
@@ -438,7 +440,7 @@ public interface Resource extends org.springframework.core.io.Resource, FileProx
     try {
       return getURI();
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -499,25 +501,27 @@ public interface Resource extends org.springframework.core.io.Resource, FileProx
     return newChannelReader(8192, ByteOrder.BIG_ENDIAN);
   }
 
-  default ChannelReader newChannelReader(final ByteBuffer byteBuffer) {
+  default AbstractDataReader newChannelReader(final ByteBuffer byteBuffer) {
     final ReadableByteChannel in = newReadableByteChannel();
     if (in == null) {
       return null;
     } else {
-      return new ChannelReader(in, byteBuffer);
+      return DataReader.create(in, byteBuffer);
     }
   }
 
-  default DataReader newChannelReader(final int capacity) {
+  default AbstractDataReader newChannelReader(final int capacity) {
     return newChannelReader(capacity, ByteOrder.BIG_ENDIAN);
   }
 
-  default DataReader newChannelReader(final int capacity, final ByteOrder byteOrder) {
+  default AbstractDataReader newChannelReader(final int capacity, final ByteOrder byteOrder) {
     final ReadableByteChannel in = newReadableByteChannel();
     if (in == null) {
       return null;
     } else {
-      return new ChannelReader(in, capacity, byteOrder);
+      final var buffer = ByteBuffer.allocate(capacity);
+      return DataReader.create(in, buffer)
+        .setByteOrder(byteOrder);
     }
   }
 
@@ -564,7 +568,7 @@ public interface Resource extends org.springframework.core.io.Resource, FileProx
         return connection.getOutputStream();
       }
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -628,18 +632,17 @@ public interface Resource extends org.springframework.core.io.Resource, FileProx
   }
 
   default Writer newWriter() {
-    final OutputStream stream = newOutputStream();
-    return FileUtil.newUtf8Writer(stream);
+    return newWriter(StandardCharsets.UTF_8);
   }
 
   default Writer newWriter(final Charset charset) {
-    final OutputStream stream = newOutputStream();
-    return new OutputStreamWriter(stream, charset);
+    final var stream = newOutputStream();
+    return BufferedWriterEx.forStream(stream, charset);
   }
 
   default Writer newWriterAppend() {
-    final OutputStream stream = newOutputStreamAppend();
-    return FileUtil.newUtf8Writer(stream);
+    final var stream = newOutputStreamAppend();
+    return BufferedWriterEx.forStream(stream);
   }
 
   default Path toPath() {

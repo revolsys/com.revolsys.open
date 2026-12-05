@@ -9,8 +9,7 @@ import java.util.function.Supplier;
 import javax.swing.Icon;
 import javax.swing.JMenu;
 
-import org.jeometry.common.function.Consumer3;
-
+import com.revolsys.function.Consumer3;
 import com.revolsys.record.Record;
 import com.revolsys.swing.Icons;
 import com.revolsys.swing.action.RunnableAction;
@@ -175,12 +174,12 @@ public class EditRecordMenu extends MenuFactory {
     return super.newJPopupMenu(forceEnable);
   }
 
-  public void removeMenuItemRecord(String groupName, String name) {
-    List<ComponentFactory<?>> group = getGroup(groupName);
+  public void removeMenuItemRecord(final String groupName, final String name) {
+    final List<ComponentFactory<?>> group = getGroup(groupName);
     if (group != null) {
-      for (Iterator<ComponentFactory<?>> iterator = group.iterator(); iterator.hasNext();) {
-        ComponentFactory<?> componentFactory = iterator.next();
-        RunnableAction action = (RunnableAction)componentFactory;
+      for (final Iterator<ComponentFactory<?>> iterator = group.iterator(); iterator.hasNext();) {
+        final ComponentFactory<?> componentFactory = iterator.next();
+        final RunnableAction action = (RunnableAction)componentFactory;
         if (action.getName().equals(name)) {
           iterator.remove();
         }

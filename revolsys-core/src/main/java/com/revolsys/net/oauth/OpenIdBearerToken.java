@@ -1,10 +1,8 @@
 package com.revolsys.net.oauth;
 
-import com.revolsys.record.io.format.json.JsonObject;
+import com.revolsys.collection.json.JsonObject;
 
 public class OpenIdBearerToken extends BearerToken {
-
-  private JsonWebToken jwt;
 
   private final String refreshToken;
 
@@ -13,13 +11,16 @@ public class OpenIdBearerToken extends BearerToken {
   private final OpenIdConnectClient client;
 
   public OpenIdBearerToken(final OpenIdConnectClient client, final JsonObject config,
-    final OpenIdResource resource) {
-    super(config, resource.getResource());
+    final OpenIdScope resource) {
+    super(config, resource.getScope());
     this.client = client;
     this.refreshToken = config.getString("refresh_token");
     this.idToken = config.getString("id_token");
+    final Integer expiresIn = config.getInteger("expires_in");
+    final long expireTime = System.currentTimeMillis() + expiresIn * 1000;
+    setExpireTime(expireTime);
     final String returnedScope = config.getString("scope");
-    setScope(resource.getResource(), returnedScope);
+    setScope(resource.getScope(), returnedScope);
   }
 
   public OpenIdBearerToken(final OpenIdConnectClient client, final JsonObject config,
@@ -28,6 +29,9 @@ public class OpenIdBearerToken extends BearerToken {
     this.client = client;
     this.refreshToken = config.getString("refresh_token");
     this.idToken = config.getString("id_token");
+    final Integer expiresIn = config.getInteger("expires_in");
+    final long expireTime = System.currentTimeMillis() + expiresIn * 1000;
+    setExpireTime(expireTime);
     final String returnedScope = config.getString("scope");
     setScope(scope, returnedScope);
   }
@@ -40,23 +44,8 @@ public class OpenIdBearerToken extends BearerToken {
     return this.idToken;
   }
 
-  protected JsonWebToken getJwt() {
-    if (this.jwt == null && this.idToken != null) {
-      this.jwt = new JsonWebToken(this.idToken);
-    }
-    return this.jwt;
-  }
-
   public String getRefreshToken() {
     return this.refreshToken;
-  }
-
-  public String getStringClaim(final String name) {
-    final JsonWebToken jwt = getJwt();
-    if (jwt == null) {
-      return null;
-    }
-    return jwt.getString(name);
   }
 
   public OpenIdBearerToken getValid() {
@@ -67,6 +56,11 @@ public class OpenIdBearerToken extends BearerToken {
     }
   }
 
+  @Override
+  protected JsonWebToken initJwt() {
+    return new JsonWebToken(this.idToken);
+  }
+
   public OpenIdBearerToken refreshToken() {
     if (this.refreshToken == null || this.client == null) {
       return null;
@@ -75,4 +69,5 @@ public class OpenIdBearerToken extends BearerToken {
       return this.client.tokenRefresh(this.refreshToken, scope);
     }
   }
+
 }

@@ -6,19 +6,17 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Consumer;
 
 import jakarta.annotation.PreDestroy;
 
-import org.jeometry.common.data.identifier.Identifier;
-import org.jeometry.common.data.type.DataTypes;
-
+import com.revolsys.collection.json.JsonObject;
+import com.revolsys.data.identifier.Identifier;
+import com.revolsys.data.type.DataTypes;
 import com.revolsys.geometry.model.Geometry;
 import com.revolsys.record.code.CodeTable;
-import com.revolsys.record.code.CodeTableEntry;
-import com.revolsys.record.io.format.json.JsonObject;
 import com.revolsys.record.schema.FieldDefinition;
 import com.revolsys.record.schema.RecordDefinition;
+import com.revolsys.swing.parallel.Invoke;
 import com.revolsys.swing.table.AbstractTableModel;
 import com.revolsys.util.Property;
 
@@ -53,7 +51,7 @@ public abstract class AbstractRecordTableModel extends AbstractTableModel {
     }
   }
 
-  protected void appendJsonList(final int rowIndex, final int fieldIndex,
+  protected void appendList(final int rowIndex, final int fieldIndex,
     final StringBuilder string, final List<?> list) {
     string.append('[');
     boolean first = true;
@@ -119,7 +117,7 @@ public abstract class AbstractRecordTableModel extends AbstractTableModel {
     final StringBuilder string, final Object value) {
     if (value instanceof List<?>) {
       final List<?> list = (List<?>)value;
-      appendJsonList(rowIndex, fieldIndex, string, list);
+      appendList(rowIndex, fieldIndex, string, list);
     } else if (value instanceof Map<?, ?>) {
       @SuppressWarnings("unchecked")
       final Map<String, ?> map = (Map<String, ?>)value;
@@ -229,9 +227,16 @@ public abstract class AbstractRecordTableModel extends AbstractTableModel {
         }
       }
       if (isShowCodeValues() && !isIdField(field)) {
-        Consumer<CodeTableEntry> loadAction = (x) -> fireTableCellUpdated(rowIndex, fieldIndex);
-        text = field.toCodeString(loadAction, objectValue);
-      } else {
+        if (field.isCodeTableReady()) {
+          text = field.toCodeString(objectValue);
+        } else {
+          final CodeTable codeTable = field.getCodeTable();
+          if (!codeTable.isLoading()) {
+            final CodeTable tableToLoad = codeTable;
+            Invoke.background("Load " + codeTable, () -> loadCodeTable(tableToLoad));
+          }
+          return "...";
+        } } else {
         text = field.toString(objectValue);
       }
       if (text.length() == 0) {

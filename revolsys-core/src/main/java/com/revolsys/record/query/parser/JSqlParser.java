@@ -7,8 +7,7 @@ import java.util.Map;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 
-import org.jeometry.common.exception.Exceptions;
-
+import com.revolsys.exception.Exceptions;
 import com.revolsys.record.code.CodeTable;
 import com.revolsys.record.query.Add;
 import com.revolsys.record.query.And;
@@ -71,7 +70,6 @@ import net.sf.jsqlparser.statement.Statement;
 import net.sf.jsqlparser.statement.create.table.ColDataType;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.select.Select;
-import net.sf.jsqlparser.statement.select.SelectBody;
 import net.sf.jsqlparser.util.cnfexpression.MultiAndExpression;
 import net.sf.jsqlparser.util.cnfexpression.MultiOrExpression;
 import net.sf.jsqlparser.util.cnfexpression.MultipleExpression;
@@ -208,7 +206,7 @@ public class JSqlParser extends AbstractSqlParser {
     final CastExpression castExpression = (CastExpression)expression;
     final Expression leftExpression = castExpression.getLeftExpression();
     final QueryValue leftValue = convertExpression(leftExpression);
-    final ColDataType type = castExpression.getType();
+    final ColDataType type = castExpression.getColDataType();
     final String dataType = type.getDataType();
     return new Cast(leftValue, dataType);
   }
@@ -246,10 +244,10 @@ public class JSqlParser extends AbstractSqlParser {
   private QueryValue convertFunction(final Expression expression) {
     final net.sf.jsqlparser.expression.Function function = (net.sf.jsqlparser.expression.Function)expression;
     final String name = function.getName();
-    final ExpressionList expressions = function.getParameters();
+    final var expressions = function.getParameters();
     final List<QueryValue> parameters = new ArrayList<>();
     if (expressions != null) {
-      for (final Expression parameter : expressions.getExpressions()) {
+      for (final var parameter : expressions) {
         final QueryValue parameterVaue = convertExpression(parameter);
         parameters.add(parameterVaue);
       }
@@ -261,14 +259,20 @@ public class JSqlParser extends AbstractSqlParser {
     final InExpression inExpression = (InExpression)expression;
     final Expression leftExpression = inExpression.getLeftExpression();
     final QueryValue leftValue = convertExpression(leftExpression);
-    final ExpressionList expressions = (ExpressionList)inExpression.getRightItemsList();
+    final Expression rightExpression = inExpression.getRightExpression();
     final ArrayList<Object> values = new ArrayList<>();
-    for (final Expression subExpression : expressions.getExpressions()) {
-      final QueryValue subCondition = convertExpression(subExpression);
+    if (rightExpression instanceof final ExpressionList<?> expressions) {
+      for (final Expression subExpression : expressions) {
+        final QueryValue subCondition = convertExpression(subExpression);
+        values.add(subCondition);
+      }
+    } else {
+      final QueryValue subCondition = convertExpression(rightExpression);
       values.add(subCondition);
     }
-    final CollectionValue collectionValue = new CollectionValue(values);
-    final In in = new In(leftValue, collectionValue);
+    final var column = leftValue.getColumn();
+    final CollectionValue collectionValue = new CollectionValue(column, values);
+    final In in = In.create(leftValue, collectionValue);
     if (inExpression.isNot()) {
       return Q.not(in);
     } else {
@@ -387,11 +391,8 @@ public class JSqlParser extends AbstractSqlParser {
       final String sql = this.sqlPrefix + " (" + "\n" + whereClause + "\n)";
       try {
         final Statement statement = CCJSqlParserUtil.parse(sql);
-        if (statement instanceof Select) {
-          final Select select = (Select)statement;
-          final SelectBody selectBody = select.getSelectBody();
-          if (selectBody instanceof PlainSelect) {
-            final PlainSelect plainSelect = (PlainSelect)selectBody;
+        if (statement instanceof final Select select) {
+          if (select instanceof final PlainSelect plainSelect) {
             final Expression where = plainSelect.getWhere();
             if (where instanceof Parenthesis) {
               final Parenthesis parenthesis = (Parenthesis)where;

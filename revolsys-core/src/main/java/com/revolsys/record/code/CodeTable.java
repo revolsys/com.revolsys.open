@@ -6,32 +6,28 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Consumer;
 
 import javax.swing.JComponent;
 
-import org.jeometry.common.compare.CompareUtil;
-import org.jeometry.common.data.identifier.Code;
-import org.jeometry.common.data.identifier.Identifier;
-import org.jeometry.common.data.refresh.Refreshable;
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.data.type.DataTypes;
-
-import com.revolsys.io.BaseCloseable;
+import com.revolsys.collection.json.JsonObject;
+import com.revolsys.comparator.CompareUtil;
+import com.revolsys.data.identifier.Identifier;
+import com.revolsys.data.refresh.Refreshable;
 import com.revolsys.record.Record;
 import com.revolsys.record.io.RecordReader;
-import com.revolsys.record.io.format.json.JsonObject;
 import com.revolsys.record.schema.FieldDefinition;
+import com.revolsys.util.BaseCloseable;
 import com.revolsys.util.Emptyable;
 import com.revolsys.util.Property;
-import com.revolsys.util.Strings;
-
-import reactor.core.publisher.Mono;
 
 public interface CodeTable
   extends Emptyable, Cloneable, Comparator<Object>, BaseCloseable, Refreshable {
   static CodeTable newCodeTable(final Map<String, ? extends Object> config) {
-    return new RecordStoreCodeTableProperty(config);
+    if (config.containsKey("valueFieldNames")) {
+      return new MultiValueCodeTableProperty(config);
+    } else {
+      return new SingleValueCodeTableProperty(config);
+    }
   }
 
   static CodeTable newCodeTable(final String name, final Object source) {
@@ -42,36 +38,6 @@ public interface CodeTable
         return SingleValueCodeTable.newCodeTable(name, reader);
       } else {
         return MultiValueCodeTable.newCodeTable(name, reader);
-      }
-    }
-  }
-
-  public static String toCodeString(final Consumer<CodeTableEntry> callback,
-    final CodeTable codeTable, final DataType type, final Object value) {
-    if (value == null || value instanceof String && !Property.hasValue(value)) {
-      return null;
-    } else if (codeTable == null) {
-      return type.toString(value);
-    } else {
-      final List<Object> values = codeTable.getValues(callback, value);
-      if (values == null || values.isEmpty()) {
-        return type.toString(value);
-      } else if (values.size() == 1) {
-        final Object codeValue = values.get(0);
-        if (codeValue instanceof Code) {
-          return ((Code)codeValue).getDescription();
-        } else if (codeValue instanceof String) {
-          final String string = (String)codeValue;
-          if (Property.hasValue(string)) {
-            return string;
-          } else {
-            return null;
-          }
-        } else {
-          return DataTypes.toString(codeValue);
-        }
-      } else {
-        return Strings.toString(values);
       }
     }
   }
@@ -101,56 +67,45 @@ public interface CodeTable
     return Collections.emptyList();
   }
 
-  default Identifier getIdentifier(final Consumer<CodeTableEntry> callback,
-    final List<Object> values) {
-    if (values.size() == 1) {
-      final Object value = values.get(0);
-      return getIdentifier(callback, value);
-    } else {
-      return null;
-    }
-  }
+  Identifier getIdentifier(final List<Object> values);
 
-  default Identifier getIdentifier(final Consumer<CodeTableEntry> callback,
-    final Map<String, ? extends Object> valueMap) {
+  default Identifier getIdentifier(final Map<String, ? extends Object> valueMap) {
     final List<String> valueFieldNames = getValueFieldNames();
     final List<Object> values = new ArrayList<>();
     for (final String name : valueFieldNames) {
       final Object value = valueMap.get(name);
       values.add(value);
     }
-    return getIdentifier(callback, values);
-  }
-
-  default Identifier getIdentifier(final Consumer<CodeTableEntry> callback,
-    final Object... values) {
-    if (values != null && values.length == 1) {
-      final Object value = values[0];
-      return getIdentifier(callback, value);
-    } else {
-      return null;
-    }
-  }
-
-  Identifier getIdentifier(Consumer<CodeTableEntry> callback, final Object value);
-
-  default Identifier getIdentifier(final List<Object> values) {
-    return getIdentifier(null, values);
-  }
-
-  default Identifier getIdentifier(final Map<String, ? extends Object> valueMap) {
-    return getIdentifier(null, valueMap);
-  }
-
-  default Identifier getIdentifier(final Object... values) {
-    return getIdentifier(null, values);
+    return getIdentifier(values);
   }
 
   default Identifier getIdentifier(final Object value) {
-    return getIdentifier(null, value);
+    if (value == null) {
+      return null;
+    } else {
+      return getIdentifier(Collections.singletonList(value));
+    }
+  }
+
+  default Identifier getIdentifier(final Object... values) {
+    final List<Object> valueList = Arrays.asList(values);
+    return getIdentifier(valueList);
   }
 
   List<Identifier> getIdentifiers();
+
+  default Identifier getIdExact(final List<Object> values) {
+    return getIdentifier(values);
+  }
+
+  default Identifier getIdExact(final Object... values) {
+    final List<Object> valueList = Arrays.asList(values);
+    return getIdExact(valueList);
+  }
+
+  default Identifier getIdExact(final Object value) {
+    return getIdExact(Collections.singletonList(value));
+  }
 
   String getIdFieldName();
 
@@ -183,15 +138,14 @@ public interface CodeTable
     return null;
   }
 
-  <V> V getValue(Consumer<CodeTableEntry> callback, final Identifier id);
-
-  default <V> V getValue(final Consumer<CodeTableEntry> callback, final Object id) {
-    final Identifier identifier = Identifier.newIdentifier(id);
-    return getValue(callback, identifier);
-  }
-
+  @SuppressWarnings("unchecked")
   default <V> V getValue(final Identifier id) {
-    return getValue(null, id);
+    final List<Object> values = getValues(id);
+    if (Property.hasValue(values)) {
+      return (V)values.get(0);
+    } else {
+      return null;
+    }
   }
 
   default <V> V getValue(final Object id) {
@@ -218,31 +172,11 @@ public interface CodeTable
     return values;
   }
 
-  default List<Object> getValues(final Consumer<CodeTableEntry> callback, final Identifier id) {
-    final Object value = getValue(callback, id);
-    if (value == null) {
-      return null;
-    } else {
-      return Collections.singletonList(value);
-    }
-  }
-
-  default List<Object> getValues(final Consumer<CodeTableEntry> callback, final Object id) {
-    final Identifier identifier = Identifier.newIdentifier(id);
-    return getValues(callback, identifier);
-  }
-
-  default List<Object> getValues(final Identifier id) {
-    return getValues(null, id);
-  }
+  List<Object> getValues(final Identifier id);
 
   default List<Object> getValues(final Object id) {
     final Identifier identifier = Identifier.newIdentifier(id);
-    return getValues(null, identifier);
-  }
-
-  default boolean hasValue(final Object value) {
-    return getIdentifier(value) != null || getValue(value) != null;
+    return getValues(identifier);
   }
 
   @Override
@@ -262,8 +196,8 @@ public interface CodeTable
     return false;
   }
 
-  default boolean isMultiValue() {
-    return false;
+  default void loadAll() {
+
   }
 
   @Override
@@ -272,19 +206,14 @@ public interface CodeTable
 
   @Override
   default void refreshIfNeeded() {
-  }
-
-  @Override
-  default Mono<Boolean> refreshIfNeeded$() {
-    return Mono.defer(() -> {
-      refreshIfNeeded();
-      return Mono.just(true);
-    });
+    synchronized (this) {
+      if (!isLoaded() && !isLoading()) {
+        refresh();
+      }
+    }
   }
 
   default CodeTable setLoadMissingCodes(final boolean loadMissingCodes) {
     throw new UnsupportedOperationException("setLoadMissingNodes");
   }
-
-  int size();
 }

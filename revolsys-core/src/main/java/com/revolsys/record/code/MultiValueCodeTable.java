@@ -1,16 +1,13 @@
 package com.revolsys.record.code;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
-import org.jeometry.common.data.identifier.Identifier;
-
+import com.revolsys.data.identifier.Identifier;
 import com.revolsys.record.Record;
 import com.revolsys.record.io.RecordReader;
-import com.revolsys.util.Property;
 
-public class MultiValueCodeTable extends AbstractCodeTable {
+public class MultiValueCodeTable extends AbstractMultiValueCodeTable {
 
   static CodeTable newCodeTable(final String name, final RecordReader reader) {
     final MultiValueCodeTable codeTable = new MultiValueCodeTable(name);
@@ -31,14 +28,13 @@ public class MultiValueCodeTable extends AbstractCodeTable {
     setName(name);
   }
 
-  protected void addValue(final Identifier id, final List<Object> values) {
-    addEntry(id, values);
+  @Override
+  public void addValue(final Identifier id, final Object... values) {
+    super.addValue(id, values);
   }
 
   public void addValue(final Object id, final Object... values) {
-    final Identifier identifier = Identifier.newIdentifier(id);
-    final List<Object> valueList = Arrays.asList(values);
-    addValue(identifier, valueList);
+    super.addValue(Identifier.newIdentifier(id), values);
   }
 
   @Override
@@ -47,30 +43,17 @@ public class MultiValueCodeTable extends AbstractCodeTable {
   }
 
   @Override
-  public Identifier getIdentifier(final List<Object> values) {
-    return getIdentifier((Object)values);
-  }
-
-  @SuppressWarnings("unchecked")
-  @Override
-  public <V> V getValue(final Identifier id) {
-    final List<Object> values = getValues(id);
-    if (Property.hasValue(values)) {
-      return (V)values.get(0);
-    } else {
-      return null;
-    }
+  public String getIdFieldName() {
+    return getName();
   }
 
   @Override
-  public List<Object> getValues(final Identifier id) {
-    final CodeTableEntry entry = getEntry(null, id);
-    return CodeTableEntry.getValue(entry);
+  protected Identifier loadId(final List<Object> values, final boolean createId) {
+    return null;
   }
 
   @Override
-  public boolean isMultiValue() {
-    return true;
+  public void refresh() {
   }
 
 }

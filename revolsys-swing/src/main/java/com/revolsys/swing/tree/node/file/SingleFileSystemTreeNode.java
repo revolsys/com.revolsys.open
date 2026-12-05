@@ -7,8 +7,7 @@ import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
 
-import org.jeometry.common.exception.Exceptions;
-
+import com.revolsys.exception.Exceptions;
 import com.revolsys.swing.tree.BaseTreeNode;
 
 public class SingleFileSystemTreeNode extends PathTreeNode {
@@ -20,7 +19,7 @@ public class SingleFileSystemTreeNode extends PathTreeNode {
     try {
       this.fileSystem = FileSystems.newFileSystem(path);
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 

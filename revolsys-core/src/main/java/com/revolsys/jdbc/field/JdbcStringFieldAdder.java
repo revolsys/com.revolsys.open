@@ -1,7 +1,6 @@
 package com.revolsys.jdbc.field;
 
-import org.jeometry.common.data.type.DataTypes;
-
+import com.revolsys.data.type.DataTypes;
 import com.revolsys.jdbc.io.AbstractJdbcRecordStore;
 import com.revolsys.jdbc.io.JdbcRecordDefinition;
 
@@ -14,9 +13,9 @@ public class JdbcStringFieldAdder extends JdbcFieldAdder {
   @Override
   public JdbcFieldDefinition newField(final AbstractJdbcRecordStore recordStore,
     final JdbcRecordDefinition recordDefinition, final String dbName, final String name,
-    final String dbDataType, final int sqlType, final int length, final int scale,
+    final int sqlType, final String dbDataType, final int length, final int scale,
     final boolean required, final String description) {
-    return new JdbcStringFieldDefinition(dbName, name, sqlType, length, required, description,
-      null);
+    return new JdbcStringFieldDefinition(dbName, name, sqlType, dbDataType, length, required,
+      description, null);
   }
 }

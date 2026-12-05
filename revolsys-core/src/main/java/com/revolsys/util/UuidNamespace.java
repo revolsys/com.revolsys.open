@@ -5,8 +5,8 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.UUID;
 
-import org.jeometry.common.exception.Exceptions;
-import org.jeometry.common.number.Longs;
+import com.revolsys.exception.Exceptions;
+import com.revolsys.number.Longs;
 
 public class UuidNamespace {
 
@@ -28,15 +28,12 @@ public class UuidNamespace {
 
   private final UUID namespace;
 
-  private int type;
+  private final int type;
 
   private String algorithm;
 
-  UuidNamespace(final int type, final String namespace) {
-    this(type, UUID.fromString(namespace));
-  }
-
   UuidNamespace(final int type, final UUID namespace) {
+    this.type = type;
     if (type == 3) {
       this.algorithm = "MD5";
     } else if (type == 5) {
@@ -60,7 +57,7 @@ public class UuidNamespace {
       digester.update(this.namespaceBytes);
       return new UuidBuilder(this.type, digester);
     } catch (final NoSuchAlgorithmException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -77,7 +74,7 @@ public class UuidNamespace {
       final byte[] digest = digester.digest();
       return UuidNamespace.toUuid(this.type, digest);
     } catch (final NoSuchAlgorithmException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 

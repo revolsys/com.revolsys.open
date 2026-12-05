@@ -2,29 +2,34 @@ package com.revolsys.record.schema;
 
 import java.io.File;
 import java.nio.file.Path;
-import java.util.ArrayList;
+import java.sql.Array;
+import java.sql.Connection;
+import java.sql.ResultSet;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
-import org.jeometry.common.data.identifier.Identifier;
-import org.jeometry.common.io.PathName;
-import org.jeometry.common.io.PathNameProxy;
 import org.springframework.beans.DirectFieldAccessor;
-import org.springframework.transaction.PlatformTransactionManager;
 
-import com.revolsys.collection.ListResultPager;
-import com.revolsys.collection.ResultPager;
+import com.revolsys.collection.iterator.BaseIterable;
+import com.revolsys.collection.json.JsonObject;
+import com.revolsys.collection.list.ListEx;
+import com.revolsys.collection.list.Lists;
 import com.revolsys.collection.map.MapEx;
+import com.revolsys.collection.value.Single;
+import com.revolsys.data.identifier.Identifier;
+import com.revolsys.data.type.DataTypes;
 import com.revolsys.geometry.model.BoundingBox;
 import com.revolsys.geometry.model.GeometryFactoryProxy;
-import com.revolsys.io.BaseCloseable;
 import com.revolsys.io.FileUtil;
 import com.revolsys.io.IoFactory;
+import com.revolsys.io.PathName;
+import com.revolsys.io.PathNameProxy;
 import com.revolsys.properties.ObjectWithProperties;
 import com.revolsys.record.ArrayChangeTrackRecord;
 import com.revolsys.record.ArrayRecord;
@@ -33,32 +38,47 @@ import com.revolsys.record.Record;
 import com.revolsys.record.RecordFactory;
 import com.revolsys.record.RecordState;
 import com.revolsys.record.code.CodeTable;
-import com.revolsys.record.io.ListRecordReader;
-import com.revolsys.record.io.RecordIterator;
 import com.revolsys.record.io.RecordReader;
 import com.revolsys.record.io.RecordStoreConnection;
 import com.revolsys.record.io.RecordStoreFactory;
-import com.revolsys.record.io.RecordStoreQueryReader;
 import com.revolsys.record.io.RecordWriter;
-import com.revolsys.record.io.format.json.JsonObject;
+import com.revolsys.record.query.Call;
+import com.revolsys.record.query.ColumnIndexes;
 import com.revolsys.record.query.Condition;
-import com.revolsys.record.query.InsertUpdateAction;
+import com.revolsys.record.query.DeleteStatement;
+import com.revolsys.record.query.InsertStatement;
+import com.revolsys.record.query.InsertStatement.InsertStatementBatch;
 import com.revolsys.record.query.Q;
 import com.revolsys.record.query.Query;
+import com.revolsys.record.query.QueryStatement;
 import com.revolsys.record.query.QueryValue;
-import com.revolsys.transaction.Propagation;
-import com.revolsys.transaction.Transaction;
-import com.revolsys.transaction.TransactionOptions;
+import com.revolsys.record.query.SqlAppendable;
+import com.revolsys.record.query.TableReferenceImpl;
+import com.revolsys.record.query.UpdateStatement;
 import com.revolsys.transaction.Transactionable;
+import com.revolsys.util.BaseCloseable;
 import com.revolsys.util.Property;
 import com.revolsys.util.count.CategoryLabelCountMap;
 import com.revolsys.util.count.LabelCountMap;
 import com.revolsys.util.count.LabelCounters;
 
-import reactor.core.publisher.Mono;
-
 public interface RecordStore extends GeometryFactoryProxy, RecordDefinitionFactory, Transactionable,
-  BaseCloseable, ObjectWithProperties {
+  BaseCloseable, ObjectWithProperties, TableRecordStoreFactory {
+
+  static void appendDefaultSql(final SqlAppendable sql, final Object queryValue) {
+    if (queryValue == null) {
+      sql.append("NULL");
+    } else if (queryValue instanceof Number) {
+      final Number number = (Number)queryValue;
+      sql.append(DataTypes.toString(number));
+    } else {
+      final String string = DataTypes.toString(queryValue)
+        .replaceAll("'", "''");
+      sql.append('\'')
+        .append(string)
+        .append('\'');
+    }
+  }
 
   static boolean isRecordStore(final Path path) {
     for (final RecordStoreFactory recordStoreFactory : IoFactory
@@ -88,6 +108,7 @@ public interface RecordStore extends GeometryFactoryProxy, RecordDefinitionFacto
 
   /**
    * Construct a new initialized record store.
+   *
    * @param connectionProperties
    * @return
    */
@@ -103,7 +124,8 @@ public interface RecordStore extends GeometryFactoryProxy, RecordDefinitionFacto
   }
 
   static <T extends RecordStore> T newRecordStore(final Path file) {
-    return newRecordStore(file.toUri().toString());
+    return newRecordStore(file.toUri()
+      .toString());
   }
 
   @SuppressWarnings("unchecked")
@@ -199,6 +221,9 @@ public interface RecordStore extends GeometryFactoryProxy, RecordDefinitionFacto
 
   RecordStore addRecordDefinitionInitializer(PathName tableName, Consumer<RecordDefinition> action);
 
+  Single<RecordStoreSchema> addSchemaInitializer(PathName schemaName,
+    Consumer<RecordStoreSchema> initializer);
+
   default void addStatistic(final String statisticName, final Record object) {
     final CategoryLabelCountMap statistics = getStatistics();
     if (statistics != null) {
@@ -213,13 +238,18 @@ public interface RecordStore extends GeometryFactoryProxy, RecordDefinitionFacto
     }
   }
 
-  default void appendQueryValue(final Query query, final Appendable sql,
+  default void appendQueryValue(final QueryStatement statement, final SqlAppendable sql,
     final QueryValue queryValue) {
-    queryValue.appendDefaultSql(query, this, sql);
+    queryValue.appendDefaultSql(statement, this, sql);
   }
 
-  default void appendSelect(final Query query, final Appendable sql, final QueryValue queryValue) {
-    queryValue.appendDefaultSelect(query, this, sql);
+  default void appendSelect(final QueryStatement statement, final SqlAppendable sql,
+    final QueryValue queryValue) {
+    queryValue.appendDefaultSelect(statement, this, sql);
+  }
+
+  default void appendSqlValue(final SqlAppendable sql, final Object queryValue) {
+    appendDefaultSql(sql, queryValue);
   }
 
   @Override
@@ -248,6 +278,10 @@ public interface RecordStore extends GeometryFactoryProxy, RecordDefinitionFacto
     throw new UnsupportedOperationException("Delete not supported");
   }
 
+  default int deleteRecords(final DeleteStatement deleteStatement) {
+    throw new UnsupportedOperationException("Delete not supported: " + deleteStatement);
+  }
+
   default int deleteRecords(final Iterable<? extends Record> records) {
     int count = 0;
     for (final Record record : records) {
@@ -269,6 +303,41 @@ public interface RecordStore extends GeometryFactoryProxy, RecordDefinitionFacto
       }
     }
     return count;
+  }
+
+  default DeleteStatement deleteStatement(final PathName pathName) {
+    return new DeleteStatement().from(getRecordDefinition(pathName));
+  }
+
+  default void executeCall(final Call queryStatement) {
+    throw new UnsupportedOperationException("executeCall not implemented");
+  }
+
+  default int executeInsertCount(final InsertStatement insertStatement) {
+    throw new UnsupportedOperationException("InsertStatement not implemented");
+  }
+
+  default <V> V executeInsertRecords(final InsertStatement insertStatement,
+    final Function<BaseIterable<Record>, V> action) {
+    throw new UnsupportedOperationException("InsertStatement not implemented");
+  }
+
+  default long executeInsertStatementBatch(InsertStatement insertStatement,
+    Consumer<InsertStatementBatch> action) {
+    throw new UnsupportedOperationException();
+  }
+
+  default int executeUpdateCount(final UpdateStatement queryStatement) {
+    throw new UnsupportedOperationException("UpdateStatement not implemented");
+  }
+
+  default <V> V executeUpdateRecords(final UpdateStatement insertStatement,
+    final Function<BaseIterable<Record>, V> action) {
+    throw new UnsupportedOperationException("UpdateStatement not implemented");
+  }
+
+  default boolean exists(final Query query) {
+    return query.getRecordCount() > 0;
   }
 
   default RecordDefinition findRecordDefinition(final PathName typePath) {
@@ -293,15 +362,6 @@ public interface RecordStore extends GeometryFactoryProxy, RecordDefinitionFacto
   default <V extends CodeTable> V getCodeTable(final String typePath) {
     final PathName pathName = PathName.newPathName(typePath);
     return getCodeTable(pathName);
-  }
-
-  default <CT extends CodeTable> Mono<CT> getCodeTable$(final PathName typePath) {
-    final RecordDefinition recordDefinition = getRecordDefinition(typePath);
-    if (recordDefinition == null) {
-      return Mono.empty();
-    } else {
-      return recordDefinition.codeTable$();
-    }
   }
 
   CodeTable getCodeTableByFieldName(CharSequence fieldName);
@@ -359,6 +419,12 @@ public interface RecordStore extends GeometryFactoryProxy, RecordDefinitionFacto
 
   int getRecordCount(Query query);
 
+  @Override
+  default <RD extends RecordDefinition> RD getRecordDefinition(final CharSequence path) {
+    final PathName pathName = PathName.newPathName(path);
+    return getRecordDefinition(pathName);
+  }
+
   default <RD extends RecordDefinition> RD getRecordDefinition(final PathName path) {
     if (path == null) {
       return null;
@@ -397,12 +463,6 @@ public interface RecordStore extends GeometryFactoryProxy, RecordDefinitionFacto
     return null;
   }
 
-  @Override
-  default <RD extends RecordDefinition> RD getRecordDefinition(final String path) {
-    final PathName pathName = PathName.newPathName(path);
-    return getRecordDefinition(pathName);
-  }
-
   default List<RecordDefinition> getRecordDefinitions(final PathName path) {
     final RecordStoreSchema schema = getSchema(path);
     if (schema == null) {
@@ -426,40 +486,11 @@ public interface RecordStore extends GeometryFactoryProxy, RecordDefinitionFacto
     }
   }
 
-  default RecordReader getRecords(final Collection<Query> queries) {
-    final RecordStoreQueryReader reader = newRecordReader();
-    for (final Query query : queries) {
-      if (query != null) {
-        reader.addQuery(query);
-      }
-    }
-    return reader;
+  default RecordReader getRecordReader(final PathName path) {
+    return newQuery().getRecordReader();
   }
 
-  default RecordReader getRecords(final PathName path) {
-    final RecordStoreSchemaElement element = getRootSchema().getElement(path);
-    if (element instanceof RecordDefinition) {
-      final RecordDefinition recordDefinition = (RecordDefinition)element;
-      final Query query = new Query(recordDefinition);
-      return getRecords(query);
-    } else if (element instanceof RecordStoreSchema) {
-      final RecordStoreSchema schema = (RecordStoreSchema)element;
-      final List<Query> queries = new ArrayList<>();
-      for (final RecordDefinition recordDefinition : schema.getRecordDefinitions()) {
-        final Query query = new Query(recordDefinition);
-        queries.add(query);
-      }
-      return getRecords(queries);
-    } else {
-      return new ListRecordReader(null, Collections.emptyList());
-    }
-  }
-
-  default RecordReader getRecords(final Query query) {
-    final RecordStoreQueryReader reader = newRecordReader();
-    reader.addQuery(query);
-    return reader;
-  }
+  RecordReader getRecords(final Query query);
 
   @SuppressWarnings("unchecked")
   default <R extends RecordStore> R getRecordStore() {
@@ -492,14 +523,15 @@ public interface RecordStore extends GeometryFactoryProxy, RecordDefinitionFacto
     }
   }
 
-  @Override
-  default PlatformTransactionManager getTransactionManager() {
-    return null;
-  }
-
   String getUrl();
 
   String getUsername();
+
+  default Object getValueFromResultSet(final RecordDefinition recordDefinition,
+    final String dataType, final ResultSet resultSet, final ColumnIndexes indexes,
+    final boolean internStrings) {
+    throw new UnsupportedOperationException();
+  }
 
   default boolean hasSchema(final PathName schemaName) {
     return getSchema(schemaName) != null;
@@ -508,56 +540,6 @@ public interface RecordStore extends GeometryFactoryProxy, RecordDefinitionFacto
   void initialize();
 
   void initializeRecordDefinition(RecordDefinition recordDefinition);
-
-  default Record insertOrUpdateRecord(final Query query, final Supplier<Record> newRecordSupplier,
-    final Consumer<Record> updateAction) {
-    query.setRecordFactory(ArrayChangeTrackRecord.FACTORY);
-
-    try (
-      Transaction transaction = newTransaction(TransactionOptions.REQUIRED)) {
-      final ChangeTrackRecord changeTrackRecord = query.getRecord();
-      if (changeTrackRecord == null) {
-        final Record newRecord = newRecordSupplier.get();
-        if (newRecord == null) {
-          return null;
-        } else {
-          insertRecord(newRecord);
-          return newRecord;
-        }
-      } else {
-        updateAction.accept(changeTrackRecord);
-        if (changeTrackRecord.isModified()) {
-          updateRecord(changeTrackRecord);
-        }
-        return changeTrackRecord.newRecord();
-      }
-    }
-  }
-
-  default Record insertOrUpdateRecord(final RecordStoreQuery query,
-    final InsertUpdateAction action) {
-    query.setRecordFactory(ArrayChangeTrackRecord.FACTORY);
-
-    try (
-      Transaction transaction = newTransaction(TransactionOptions.REQUIRED)) {
-      final ChangeTrackRecord changeTrackRecord = query.getRecord();
-      if (changeTrackRecord == null) {
-        final Record newRecord = action.insertRecord();
-        if (newRecord == null) {
-          return null;
-        } else {
-          insertRecord(newRecord);
-          return newRecord;
-        }
-      } else {
-        action.updateRecord(changeTrackRecord);
-        if (changeTrackRecord.isModified()) {
-          updateRecord(changeTrackRecord);
-        }
-        return changeTrackRecord.newRecord();
-      }
-    }
-  }
 
   default Record insertRecord(final PathName pathName, final Object... values) {
     final RecordDefinition recordDefinition = getRecordDefinition(pathName);
@@ -582,7 +564,7 @@ public interface RecordStore extends GeometryFactoryProxy, RecordDefinitionFacto
     }
   }
 
-  default void insertRecord(final Record record) {
+  default Record insertRecord(final Record record) {
     throw new UnsupportedOperationException("Insert not supported");
   }
 
@@ -590,6 +572,10 @@ public interface RecordStore extends GeometryFactoryProxy, RecordDefinitionFacto
     for (final Record record : records) {
       insertRecord(record);
     }
+  }
+
+  default InsertStatement insertStatement(final PathName pathName) {
+    return new InsertStatement().into(getRecordDefinition(pathName));
   }
 
   default boolean isClosed() {
@@ -601,6 +587,10 @@ public interface RecordStore extends GeometryFactoryProxy, RecordDefinitionFacto
   }
 
   boolean isLoadFullSchema();
+
+  default Array newArray(final Connection connection, final String typeName, final Object array) {
+    throw new UnsupportedOperationException();
+  }
 
   default Query newGetRecordQuery(final PathName typePath, final Identifier id) {
     final RecordDefinition recordDefinition = getRecordDefinition(typePath);
@@ -626,7 +616,15 @@ public interface RecordStore extends GeometryFactoryProxy, RecordDefinitionFacto
     }
   }
 
-  RecordIterator newIterator(final Query query, Map<String, Object> properties);
+  default <R extends Record> InsertUpdateBuilder<R> newInsert(final PathName pathName) {
+    return this.<R> newInsertUpdate(pathName)
+      .setUpdate(false);
+  }
+
+  default <R extends Record> InsertUpdateBuilder<R> newInsertUpdate(final PathName pathName) {
+    final Query query = newQuery(pathName);
+    return new RecordStoreInsertUpdateBuilder<>(this, query);
+  }
 
   default Identifier newPrimaryIdentifier(final PathName typePath) {
     return null;
@@ -647,7 +645,8 @@ public interface RecordStore extends GeometryFactoryProxy, RecordDefinitionFacto
 
   default Query newQuery(final String typeName) {
     final PathName typePath = PathName.newPathName(typeName);
-    return new Query(typePath);
+    final TableReferenceImpl table = new TableReferenceImpl(typePath);
+    return new RecordStoreQuery(this, table);
   }
 
   default Query newQuery(final String typePath, final String whereClause,
@@ -745,10 +744,6 @@ public interface RecordStore extends GeometryFactoryProxy, RecordDefinitionFacto
     }
   }
 
-  default RecordStoreQueryReader newRecordReader() {
-    return new RecordStoreQueryReader(this);
-  }
-
   default Record newRecordWithIdentifier(final RecordDefinition recordDefinition) {
     final Record record = newRecord(recordDefinition);
     if (record != null) {
@@ -777,10 +772,13 @@ public interface RecordStore extends GeometryFactoryProxy, RecordDefinitionFacto
     return newRecordWriter();
   }
 
-  default ResultPager<Record> page(final Query query) {
-    final RecordReader results = getRecords(query);
-    final List<Record> list = results.toList();
-    return new ListResultPager<>(list);
+  default RecordStoreSchema newSchema(final RecordStoreSchema parent, final PathName path) {
+    return new RecordStoreSchema(parent, path);
+  }
+
+  default <R extends Record> InsertUpdateBuilder<R> newUpdate(final PathName pathName) {
+    return this.<R> newInsertUpdate(pathName)
+      .setInsert(false);
   }
 
   default void refreshCodeTable(final PathName pathName) {
@@ -788,6 +786,23 @@ public interface RecordStore extends GeometryFactoryProxy, RecordDefinitionFacto
     if (codeTable != null) {
       codeTable.refresh();
     }
+  }
+
+  default <RSS extends RecordStoreSchema> Single<RSS> schema(final PathName pathName) {
+    final RecordStoreSchema rootSchema = getRootSchema();
+    return Single.ofNullable(rootSchema.getSchema(pathName));
+  }
+
+  @Override
+  default <RSS extends RecordStoreSchema> Single<RSS> schema(final String path) {
+    return Single.ofNullable(getSchema(path));
+  }
+
+  @Override
+  default ListEx<RecordStoreSchema> schemas() {
+    final ListEx<RecordStoreSchema> schemas = Lists.newArray();
+    getRootSchema().addToCollection(schemas);
+    return schemas;
   }
 
   void setLabel(String label);
@@ -806,8 +821,7 @@ public interface RecordStore extends GeometryFactoryProxy, RecordDefinitionFacto
   }
 
   default Record updateRecord(final Query query, final Consumer<Record> updateAction) {
-    try (
-      Transaction transaction = newTransaction(TransactionOptions.REQUIRED)) {
+    return transactionCall(() -> {
       query.setRecordFactory(ArrayChangeTrackRecord.FACTORY);
       final ChangeTrackRecord record = query.getRecord();
       if (record == null) {
@@ -819,7 +833,7 @@ public interface RecordStore extends GeometryFactoryProxy, RecordDefinitionFacto
         }
         return record.newRecord();
       }
-    }
+    });
   }
 
   default void updateRecord(final Record record) {
@@ -849,23 +863,20 @@ public interface RecordStore extends GeometryFactoryProxy, RecordDefinitionFacto
     return i;
   }
 
+  default UpdateStatement updateStatement(final PathName pathName) {
+    return new UpdateStatement().table(getRecordDefinition(pathName));
+  }
+
   default void write(final Record record, final RecordState state) {
-    try (
-      Transaction transaction = newTransaction(com.revolsys.transaction.Propagation.REQUIRED)) {
+    transactionRun(() -> {
       // It's important to have this in an inner try. Otherwise the exceptions
       // won't get caught on closing the writer and the transaction won't get
       // rolled back.
       try (
         RecordWriter writer = newRecordWriter(true)) {
         write(writer, record, state);
-      } catch (final RuntimeException e) {
-        transaction.setRollbackOnly();
-        throw e;
-      } catch (final Error e) {
-        transaction.setRollbackOnly();
-        throw e;
       }
-    }
+    });
   }
 
   default Record write(final RecordWriter writer, Record record, final RecordState state) {
@@ -881,9 +892,9 @@ public interface RecordStore extends GeometryFactoryProxy, RecordDefinitionFacto
   }
 
   default int writeAll(final Iterable<? extends Record> records, final RecordState state) {
-    int count = 0;
-    try (
-      Transaction transaction = newTransaction(Propagation.REQUIRED)) {
+    return transactionCall(() -> {
+      int count = 0;
+
       // It's important to have this in an inner try. Otherwise the exceptions
       // won't get caught on closing the writer and the transaction won't get
       // rolled back.
@@ -893,14 +904,8 @@ public interface RecordStore extends GeometryFactoryProxy, RecordDefinitionFacto
           write(writer, record, state);
           count++;
         }
-      } catch (final RuntimeException e) {
-        transaction.setRollbackOnly();
-        throw e;
-      } catch (final Error e) {
-        transaction.setRollbackOnly();
-        throw e;
       }
-    }
-    return count;
+      return count;
+    });
   }
 }

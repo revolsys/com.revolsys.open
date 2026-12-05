@@ -3,7 +3,7 @@ package com.revolsys.elevation.gridded.img;
 import java.util.ArrayList;
 import java.util.List;
 
-import com.revolsys.record.io.format.json.JsonObject;
+import com.revolsys.collection.json.JsonObject;
 import com.revolsys.collection.map.MapEx;
 
 class ImgFieldType {

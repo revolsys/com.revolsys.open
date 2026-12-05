@@ -71,9 +71,8 @@ public class PseudoNodeProperty extends AbstractRecordDefinitionProperty {
   }
 
   @Override
-  public PseudoNodeProperty setRecordDefinition(final RecordDefinition recordDefinition) {
+  public void setRecordDefinition(final RecordDefinition recordDefinition) {
     super.setRecordDefinition(recordDefinition);
-    return this;
   }
 
   @Override

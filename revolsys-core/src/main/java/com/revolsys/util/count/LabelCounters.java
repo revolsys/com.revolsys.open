@@ -5,24 +5,23 @@ import java.io.Writer;
 import java.util.Arrays;
 import java.util.Set;
 
-import org.jeometry.common.data.type.DataTypes;
-import org.jeometry.common.io.PathNameProxy;
-
+import com.revolsys.collection.json.JsonObject;
+import com.revolsys.data.type.DataTypes;
+import com.revolsys.io.PathNameProxy;
 import com.revolsys.record.io.RecordWriter;
-import com.revolsys.record.io.format.json.JsonObject;
 import com.revolsys.record.io.format.tsv.Tsv;
 import com.revolsys.record.io.format.tsv.TsvWriter;
 import com.revolsys.record.schema.RecordDefinition;
 import com.revolsys.record.schema.RecordDefinitionBuilder;
 import com.revolsys.util.Counter;
 
-public interface LabelCounters {
+public interface LabelCounters extends LabelBasedCounter {
 
   default void addCount(final CharSequence label) {
     addCount(label, 1);
   }
 
-  boolean addCount(CharSequence label, long count);
+  void addCount(CharSequence label, long count);
 
   default void addCount(final Enum<?> label) {
     addCount(label.name(), 1);
@@ -90,7 +89,20 @@ public interface LabelCounters {
 
   void setMessage(String message);
 
-  JsonObject toJson();
+  default JsonObject toJson() {
+    if (isEmpty()) {
+      return JsonObject.EMPTY;
+    } else {
+      final JsonObject json = JsonObject.tree();
+      for (final var label : getLabels()) {
+        final Long count = getCount(label);
+        if (count != null) {
+          json.add(label, count);
+        }
+      }
+      return json;
+    }
+  }
 
   default String toTsv() {
     return toTsv("LABEL", "COUNT");

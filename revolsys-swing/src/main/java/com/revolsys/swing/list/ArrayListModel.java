@@ -9,9 +9,8 @@ import javax.swing.ListModel;
 import javax.swing.event.ListDataEvent;
 import javax.swing.event.ListDataListener;
 
-import org.jeometry.common.data.type.DataType;
-
 import com.revolsys.collection.list.Lists;
+import com.revolsys.data.type.DataType;
 import com.revolsys.swing.parallel.Invoke;
 import com.revolsys.util.Property;
 import com.revolsys.util.Reorderable;
@@ -159,6 +158,9 @@ public class ArrayListModel<T> extends ArrayList<T>
   @Override
   public boolean remove(final Object element) {
     final int index = indexOf(element);
+    if (index == -1) {
+      return false;
+    }
     final T value = remove(index);
     return value != null;
   }

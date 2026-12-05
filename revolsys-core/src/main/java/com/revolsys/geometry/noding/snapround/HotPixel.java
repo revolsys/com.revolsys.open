@@ -33,8 +33,6 @@
 
 package com.revolsys.geometry.noding.snapround;
 
-import org.jeometry.common.number.Doubles;
-
 import com.revolsys.geometry.algorithm.LineIntersector;
 import com.revolsys.geometry.model.BoundingBox;
 import com.revolsys.geometry.model.Point;
@@ -42,6 +40,7 @@ import com.revolsys.geometry.model.impl.BoundingBoxDoubleXY;
 import com.revolsys.geometry.model.impl.PointDoubleXY;
 import com.revolsys.geometry.noding.NodedSegmentString;
 import com.revolsys.geometry.util.Assert;
+import com.revolsys.number.Doubles;
 
 /**
  * Implements a "hot pixel" as used in the Snap Rounding algorithm.
@@ -227,15 +226,7 @@ public class HotPixel extends PointDoubleXY {
     }
 
     this.li.computeIntersectionLine(x1, y1, x2, y2, this.maxx, this.miny, this.maxx, this.maxy);
-    if (this.li.isProper()) {
-      return true;
-    }
-
-    if (intersectsLeft && intersectsBottom) {
-      return true;
-    }
-
-    if (Doubles.equal(x1, y1)) {
+    if (this.li.isProper() || intersectsLeft && intersectsBottom || Doubles.equal(x1, y1)) {
       return true;
     }
     if (Doubles.equal(x2, y2)) {

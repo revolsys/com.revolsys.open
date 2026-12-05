@@ -9,8 +9,7 @@ import java.sql.SQLException;
 import java.util.Arrays;
 import java.util.Map;
 
-import org.jeometry.common.data.type.DataType;
-
+import com.revolsys.data.type.DataType;
 import com.revolsys.geometry.model.BoundingBox;
 import com.revolsys.geometry.model.Geometry;
 import com.revolsys.geometry.model.GeometryFactory;
@@ -79,7 +78,7 @@ public class GeoPackageGeometryJdbcFieldDefinition extends JdbcFieldDefinition {
     final DataType dataType, final boolean required, final String description,
     final Map<String, Object> properties, final int srid, final int axisCount,
     final GeometryFactory geometryFactory) {
-    super(dbName, name, dataType, -1, 0, 0, required, description, properties);
+    super(dbName, name, dataType, -1, "geometry", 0, 0, required, description, properties);
     this.srid = srid;
     setGeometryFactory(geometryFactory);
     this.axisCount = axisCount;
@@ -94,7 +93,7 @@ public class GeoPackageGeometryJdbcFieldDefinition extends JdbcFieldDefinition {
 
   @Override
   public Object getValueFromResultSet(final RecordDefinition recordDefinition,
-    final ResultSet resultSet, final ColumnIndexes indexes, final boolean internStrings)
+    int fieldIndex, final ResultSet resultSet, final ColumnIndexes indexes, final boolean internStrings)
     throws SQLException {
     final Object databaseValue = resultSet.getObject(indexes.incrementAndGet());
     return toJava(databaseValue);

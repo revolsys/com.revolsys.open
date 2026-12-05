@@ -14,16 +14,16 @@ import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.font.PDFont;
 import org.apache.pdfbox.pdmodel.font.PDTrueTypeFont;
 import org.apache.pdfbox.pdmodel.graphics.optionalcontent.PDOptionalContentGroup;
-import org.jeometry.common.exception.Exceptions;
 
+import com.revolsys.exception.Exceptions;
 import com.revolsys.geometry.model.BoundingBox;
 import com.revolsys.geometry.model.GeometryFactory;
 import com.revolsys.geometry.model.Point;
-import com.revolsys.io.BaseCloseable;
 import com.revolsys.raster.io.format.pdf.PdfUtil;
 import com.revolsys.swing.map.Viewport2D;
 import com.revolsys.swing.map.layer.Layer;
 import com.revolsys.swing.map.layer.Project;
+import com.revolsys.util.BaseCloseable;
 
 public class PdfViewport extends Viewport2D implements BaseCloseable {
 
@@ -112,7 +112,7 @@ public class PdfViewport extends Viewport2D implements BaseCloseable {
     try {
       this.contentStream.close();
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -125,7 +125,7 @@ public class PdfViewport extends Viewport2D implements BaseCloseable {
     if (font == null) {
       final InputStream fontStream = PDDocument.class
         .getResourceAsStream("/org/apache/pdfbox/resources/ttf/ArialMT.ttf");
-      font = PDTrueTypeFont.loadTTF(this.document, fontStream);
+      font = PDTrueTypeFont.load(this.document, fontStream, null);
       this.fonts.put("/org/apache/pdfbox/resources/ttf/ArialMT.ttf", font);
     }
     return font;

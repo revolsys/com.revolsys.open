@@ -4,14 +4,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.io.PathName;
-import org.jeometry.common.logging.Logs;
-
+import com.revolsys.collection.json.Json;
 import com.revolsys.collection.map.MapEx;
+import com.revolsys.data.type.DataType;
 import com.revolsys.geometry.model.BoundingBox;
 import com.revolsys.geometry.model.ClockDirection;
 import com.revolsys.geometry.model.GeometryFactory;
+import com.revolsys.io.PathName;
+import com.revolsys.logging.Logs;
 import com.revolsys.record.Record;
 import com.revolsys.record.RecordFactory;
 import com.revolsys.record.code.SingleValueCodeTable;
@@ -21,10 +21,11 @@ import com.revolsys.record.io.format.esri.gdb.xml.model.enums.GeometryType;
 import com.revolsys.record.io.format.esri.rest.ArcGisResponse;
 import com.revolsys.record.io.format.esri.rest.ArcGisRestCatalog;
 import com.revolsys.record.io.format.esri.rest.CatalogElement;
-import com.revolsys.record.io.format.json.Json;
 import com.revolsys.record.query.Condition;
 import com.revolsys.record.query.OrderBy;
 import com.revolsys.record.query.Query;
+import com.revolsys.record.query.SqlAppendable;
+import com.revolsys.record.query.StringBuilderSqlAppendable;
 import com.revolsys.record.schema.FieldDefinition;
 import com.revolsys.record.schema.RecordDefinition;
 import com.revolsys.record.schema.RecordDefinitionImpl;
@@ -282,9 +283,9 @@ public class FeatureLayer extends LayerDescription implements WebServiceFeatureL
       // ORDER BY
       final List<OrderBy> orderBy = query.getOrderBy();
       if (!orderBy.isEmpty()) {
-        final String orderByFields = query
-          .appendOrderByFields(new StringBuilder(), this.recordDefinition, orderBy)
-          .toString();
+        final StringBuilderSqlAppendable sql = SqlAppendable.stringBuilder();
+        query.appendOrderByFields(sql, this.recordDefinition, orderBy);
+        final String orderByFields = sql.toSqlString();
         parameters.put("orderByFields", orderByFields);
       }
     }

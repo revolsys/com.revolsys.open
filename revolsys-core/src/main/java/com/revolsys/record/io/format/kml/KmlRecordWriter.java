@@ -7,15 +7,14 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.jeometry.common.exception.Exceptions;
-import org.jeometry.common.number.Doubles;
-
+import com.revolsys.exception.Exceptions;
 import com.revolsys.geometry.model.BoundingBox;
 import com.revolsys.geometry.model.Geometry;
 import com.revolsys.geometry.model.GeometryFactory;
 import com.revolsys.geometry.model.Point;
 import com.revolsys.io.AbstractRecordWriter;
 import com.revolsys.io.IoConstants;
+import com.revolsys.number.Doubles;
 import com.revolsys.record.Record;
 import com.revolsys.record.io.format.xml.XmlWriter;
 import com.revolsys.record.schema.FieldDefinition;
@@ -66,7 +65,7 @@ public class KmlRecordWriter extends AbstractRecordWriter implements Kml22Consta
       this.writer.write("</kml>\n");
       this.writer.close();
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -75,7 +74,7 @@ public class KmlRecordWriter extends AbstractRecordWriter implements Kml22Consta
     try {
       this.writer.flush();
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -94,7 +93,7 @@ public class KmlRecordWriter extends AbstractRecordWriter implements Kml22Consta
       try {
         writeHeader();
       } catch (final IOException e) {
-        throw Exceptions.wrap(e);
+        throw Exceptions.toRuntimeException(e);
       }
     }
   }
@@ -255,7 +254,7 @@ public class KmlRecordWriter extends AbstractRecordWriter implements Kml22Consta
       }
       this.writer.write("</Placemark>\n");
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -335,7 +334,7 @@ public class KmlRecordWriter extends AbstractRecordWriter implements Kml22Consta
       this.writer.write("</range>\n");
       this.writer.write("</LookAt>\n");
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 

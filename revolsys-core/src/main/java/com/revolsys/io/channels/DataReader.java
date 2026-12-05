@@ -4,23 +4,35 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.nio.channels.Channels;
+import java.nio.channels.ClosedChannelException;
+import java.nio.channels.FileChannel;
+import java.nio.channels.ReadableByteChannel;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 
-import org.jeometry.common.exception.Exceptions;
-
-import com.revolsys.io.BaseCloseable;
-import com.revolsys.io.EndOfFileException;
-import com.revolsys.util.Debug;
-
-interface ByteFilter {
-  boolean accept(byte b);
-}
+import com.revolsys.exception.Exceptions;
+import com.revolsys.util.BaseCloseable;
 
 public interface DataReader extends BaseCloseable {
   public static ByteFilter WHITESPACE = Character::isWhitespace;
 
-  public static ByteFilter EOL = c -> c == '\n' || c == '\r';
+  static AbstractDataReader create(final InputStream in) {
+    final var channel = Channels.newChannel(in);
+    return create(channel);
+  }
+
+  static AbstractDataReader create(final ReadableByteChannel channel) {
+    return create(channel, ByteBuffer.allocate(8192));
+  }
+
+  static AbstractDataReader create(final ReadableByteChannel channel, final ByteBuffer buffer) {
+    if (channel instanceof final FileChannel fileChannel) {
+      return new FileChannelReader(fileChannel, buffer, true);
+    } else {
+      return new ChannelReader(channel, buffer);
+    }
+  }
 
   InputStream asInputStream();
 
@@ -50,7 +62,7 @@ public interface DataReader extends BaseCloseable {
       buffer.flip();
       return bufferPosition;
     } catch (final Exception e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -117,6 +129,7 @@ public interface DataReader extends BaseCloseable {
 
   /**
    * Unsigned longs don't actually work channel Java
+   *
    * @return
    */
   default long getUnsignedLong() {
@@ -141,7 +154,7 @@ public interface DataReader extends BaseCloseable {
 
   default boolean isBytes(final byte[] bytes) {
     for (final byte e : bytes) {
-      final byte a = getByte();
+      final int a = read();
       if (a != e) {
         return false;
       }
@@ -152,12 +165,41 @@ public interface DataReader extends BaseCloseable {
   boolean isClosed();
 
   default boolean isEof() {
+    try {
+      final int b = read();
+      if (b < 0) {
+        return true;
+      } else {
+        unreadByte((byte)b);
+        return false;
+      }
+    } catch (final RuntimeException e) {
+      if (Exceptions.hasCause(e, ClosedChannelException.class)) {
+        return true;
+      } else {
+        throw e;
+      }
+    }
+  }
+
+  default boolean isEol() {
     final int b = read();
-    if (b < 0) {
-      return false;
-    } else {
-      unreadByte((byte)b);
-      return false;
+    switch (b) {
+      case -1:
+        return false;
+      case '\r': {
+        final int b2 = read();
+        if (b2 != '\n') {
+          unreadByte(b2);
+        }
+        return true;
+      }
+      case '\n': {
+        return true;
+      }
+      default:
+        unreadByte(b);
+        return false;
     }
   }
 
@@ -171,23 +213,70 @@ public interface DataReader extends BaseCloseable {
 
   int read(ByteBuffer buffer);
 
+  int readAll(ByteBuffer buffer);
+
+  default int readAll(final long offset, final ByteBuffer buffer) {
+    final long position = position();
+    seek(offset);
+    final var size = readAll(buffer);
+    seek(position);
+    return size;
+  }
+
+  default ByteBuffer readNByteBuffer(final long offset, final int size) {
+    final var buffer = ByteBuffer.allocate(size);
+    readAll(offset, buffer);
+    return buffer;
+  }
+
+  byte[] readNBytes(final int size) throws IOException;
+
+  default byte[] readNBytes(final long offset, final int size) {
+    seek(offset);
+    return getBytes(size);
+  }
+
   void seek(long position);
 
   void seekEnd(long distance);
 
-  void setByteOrder(ByteOrder byteOrder);
+  DataReader setByteOrder(ByteOrder byteOrder);
 
   DataReader setUnreadSize(int unreadSize);
 
   void skipBytes(int count);
 
+  default void skipComment() {
+    skipWhile(b -> b != '\n' && b != '\r');
+  }
+
   default void skipEol() {
-    skipWhile(EOL);
+    while (true) {
+      final int b = read();
+      switch (b) {
+        case -1:
+        break;
+        case '\r': {
+          final int b2 = getByte();
+          if (b2 != '\n') {
+            unreadByte(b2);
+            return;
+          }
+          break;
+        }
+        case '\n': {
+          break;
+        }
+        default:
+          unreadByte(b);
+          return;
+      }
+    }
   }
 
   default boolean skipIfChar(final char c) {
-    final byte b = getByte();
-    if (c == (b & 0xFF)) {
+    final int b = read();
+    if (c == b) {
       return true;
     } else {
       unreadByte(b);
@@ -195,25 +284,69 @@ public interface DataReader extends BaseCloseable {
     }
   }
 
-  default void skipWhile(final ByteFilter c) {
-    byte b;
-    try {
-      do {
-        b = getByte();
-      } while (c.accept(b));
-      if (b != -1) {
-        unreadByte(b);
+  default void skipOneEol() {
+    final int b = read();
+    switch (b) {
+      case -1:
+      break;
+      case '\r': {
+        final int b2 = read();
+        if (b2 != '\n') {
+          unreadByte(b2);
+        }
+        break;
       }
-    } catch (final EndOfFileException e) {
-      Debug.noOp();
+      case '\n': {
+        break;
+      }
+      default: {
+        unreadByte(b);
+        break;
+      }
     }
-
   }
 
-  default void skipWhitespace() {
-    skipWhile(WHITESPACE);
+  default void skipWhile(final ByteFilter c) {
+    int b;
+    do {
+      b = read();
+      if (b == -1) {
+        return;
+      }
+    } while (c.accept((byte)b));
+    unreadByte(b);
   }
+
+  default boolean skipWhitespace() {
+    int count = 0;
+    int b;
+    do {
+      count++;
+      b = read();
+      if (b == -1) {
+        return count > 0;
+      }
+      // TODO comments
+      // if (b == '%') {
+      // skipComment();
+      // b = getByte();
+      // }
+    } while (WHITESPACE.accept((byte)b));
+    if (b != -1) {
+      count--;
+      unreadByte(b);
+    }
+    return count > 0;
+  }
+
+  String toFullString();
 
   void unreadByte(byte b);
+
+  default void unreadByte(final int b) {
+    if (b != -1) {
+      unreadByte((byte)b);
+    }
+  }
 
 }

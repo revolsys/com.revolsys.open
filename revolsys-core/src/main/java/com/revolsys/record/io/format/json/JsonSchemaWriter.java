@@ -10,9 +10,8 @@ import java.util.Map.Entry;
 
 import jakarta.annotation.PreDestroy;
 
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.data.type.DataTypes;
-
+import com.revolsys.data.type.DataType;
+import com.revolsys.data.type.DataTypes;
 import com.revolsys.record.schema.FieldDefinition;
 import com.revolsys.record.schema.RecordDefinition;
 import com.revolsys.spring.resource.Resource;
@@ -36,7 +35,7 @@ public class JsonSchemaWriter {
     close();
   }
 
-  private Collection<Object> toJsonList(final Collection<?> collection) {
+  private Collection<Object> toList(final Collection<?> collection) {
     final List<Object> list = new ArrayList<>();
     for (final Object object : collection) {
       final Object jsonValue = toJsonValue(object);
@@ -73,7 +72,7 @@ public class JsonSchemaWriter {
       value = toJsonMap(objectMap);
     } else if (value instanceof Collection) {
       final Collection<?> collection = (Collection<?>)value;
-      value = toJsonList(collection);
+      value = toList(collection);
     } else {
       jsonValue = DataTypes.toString(value);
     }

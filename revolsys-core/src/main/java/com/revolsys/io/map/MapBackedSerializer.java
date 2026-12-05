@@ -5,9 +5,10 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.TreeMap;
 
+import com.revolsys.collection.json.JsonObject;
+import com.revolsys.collection.json.JsonObjectHash;
 import com.revolsys.collection.map.DelegatingMap;
-import com.revolsys.record.io.format.json.JsonObject;
-import com.revolsys.record.io.format.json.JsonObjectHash;
+import com.revolsys.io.MapSerializer;
 
 public class MapBackedSerializer extends DelegatingMap<String, Object> implements MapSerializer {
   public static MapBackedSerializer hash() {
@@ -19,7 +20,7 @@ public class MapBackedSerializer extends DelegatingMap<String, Object> implement
   }
 
   public static MapBackedSerializer tree() {
-    return new MapBackedSerializer(new TreeMap<String, Object>());
+    return new MapBackedSerializer(new TreeMap<>());
   }
 
   public MapBackedSerializer(final Map<String, Object> map) {

@@ -7,42 +7,13 @@ import java.nio.ByteOrder;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 
-import org.jeometry.common.exception.Exceptions;
-
+import com.revolsys.exception.Exceptions;
 import com.revolsys.io.DelegatingInputStream;
 import com.revolsys.io.EndOfFileException;
 
 public abstract class AbstractDataReader extends InputStream implements DataReader {
 
   public static final int DEFAULT_BUFFER_SIZE = 8192;
-
-  public static String toString(final ByteBuffer buffer) {
-    try {
-      final int i = buffer.position();
-      final int min = Math.max(0, i - 50);
-      final int max = buffer.limit();
-      buffer.position(min);
-      final byte[] before = new byte[i - min];
-      buffer.get(before);
-      char c;
-      byte[] after;
-      try {
-        c = (char)buffer.get();
-        after = new byte[max - i - 1];
-        buffer.get(after);
-        buffer.position(i);
-      } catch (final Exception e) {
-        c = ' ';
-        after = new byte[0];
-      }
-      return new String(before, StandardCharsets.US_ASCII) + " |"
-        + ((Character)c).toString().replaceAll("[\\n\\r]", "\\\\n") + "| "
-        + new String(after, StandardCharsets.US_ASCII);
-    } catch (final Exception e) {
-      e.printStackTrace();
-    }
-    return "sb";
-  }
 
   protected ByteBuffer buffer;
 
@@ -66,6 +37,8 @@ public abstract class AbstractDataReader extends InputStream implements DataRead
 
   private InputStream wrapStream;
 
+  private int lastLimit = 0;
+
   public AbstractDataReader() {
     this(null, false);
   }
@@ -82,6 +55,10 @@ public abstract class AbstractDataReader extends InputStream implements DataRead
     this.buffer = this.inBuffer;
     this.tempBuffer.order(this.inBuffer.order());
     this.seekable = seekable;
+  }
+
+  public AbstractDataReader(final int bufferSize) {
+    this(ByteBuffer.allocate(bufferSize), false);
   }
 
   protected void afterSeek() {
@@ -114,10 +91,11 @@ public abstract class AbstractDataReader extends InputStream implements DataRead
     this.tempBuffer = null;
   }
 
+  // todo see if this loops
   private int ensureRemaining() {
     ByteBuffer buffer = this.buffer;
     int remaining = buffer.remaining();
-    if (remaining <= 0) {
+    if (remaining == 0) {
       if (buffer == this.unreadBuffer) {
         buffer = clearUnreadBuffer();
         buffer = this.buffer;
@@ -127,20 +105,24 @@ public abstract class AbstractDataReader extends InputStream implements DataRead
         }
       }
       try {
+        if (buffer.limit() != 0) {
+          this.lastLimit = buffer.limit();
+        }
         buffer.clear();
-        while (remaining <= 0) {
+        while (remaining == 0) {
           final int readCount = readInternal(buffer);
           buffer.flip();
           if (readCount == -1) {
             return -1;
           } else if (readCount == 0) {
+            buffer.clear();
           } else {
             this.readPosition += readCount;
             remaining = buffer.remaining();
           }
         }
       } catch (final IOException e) {
-        throw Exceptions.wrap(e);
+        throw Exceptions.toRuntimeException(e);
       }
     }
     return remaining;
@@ -153,8 +135,10 @@ public abstract class AbstractDataReader extends InputStream implements DataRead
 
   @Override
   public byte getByte() {
-    if (ensureRemaining() == -1) {
-      throw new EndOfFileException();
+    if (this.buffer.remaining() == 0) {
+      if (ensureRemaining() == -1) {
+        throw new EndOfFileException();
+      }
     }
     return this.buffer.get();
   }
@@ -166,9 +150,12 @@ public abstract class AbstractDataReader extends InputStream implements DataRead
 
   @Override
   public int getBytes(final byte[] bytes, final int offset, final int byteCount) {
-    int remaining = ensureRemaining();
-    if (remaining == -1) {
-      return -1;
+    int remaining = this.buffer.remaining();
+    if (remaining == 0) {
+      remaining = ensureRemaining();
+      if (remaining == -1) {
+        return -1;
+      }
     }
     if (remaining < byteCount) {
       int readOffset = remaining;
@@ -305,8 +292,10 @@ public abstract class AbstractDataReader extends InputStream implements DataRead
 
   @Override
   public boolean isByte(final byte expected) {
-    if (ensureRemaining() == -1) {
-      return false;
+    if (this.buffer.remaining() == 0) {
+      if (ensureRemaining() == -1) {
+        return false;
+      }
     }
     final byte b = this.buffer.get();
     unreadByte(b);
@@ -315,8 +304,10 @@ public abstract class AbstractDataReader extends InputStream implements DataRead
 
   @Override
   public boolean isByte(final char expected) {
-    if (ensureRemaining() == -1) {
-      return false;
+    if (this.buffer.remaining() == 0) {
+      if (ensureRemaining() == -1) {
+        return false;
+      }
     }
     final byte b = this.buffer.get();
     unreadByte(b);
@@ -344,8 +335,10 @@ public abstract class AbstractDataReader extends InputStream implements DataRead
 
   @Override
   public int read() {
-    if (ensureRemaining() == -1) {
-      return -1;
+    if (this.buffer.remaining() == 0) {
+      if (ensureRemaining() == -1) {
+        return -1;
+      }
     }
     final byte b = this.buffer.get();
     return b & 0xff;
@@ -353,9 +346,12 @@ public abstract class AbstractDataReader extends InputStream implements DataRead
 
   @Override
   public int read(final byte[] bytes, final int offset, int length) throws IOException {
-    final int remaining = ensureRemaining();
-    if (remaining == -1) {
-      return -1;
+    int remaining = this.buffer.remaining();
+    if (remaining == 0) {
+      remaining = ensureRemaining();
+      if (remaining == -1) {
+        return -1;
+      }
     }
     if (length > remaining) {
       length = remaining;
@@ -366,9 +362,12 @@ public abstract class AbstractDataReader extends InputStream implements DataRead
 
   @Override
   public int read(final ByteBuffer buffer) {
-    final int readRemaining = ensureRemaining();
-    if (readRemaining == -1) {
-      return -1;
+    int readRemaining = this.buffer.remaining();
+    if (readRemaining == 0) {
+      readRemaining = ensureRemaining();
+      if (readRemaining == -1) {
+        return -1;
+      }
     }
     final ByteBuffer readBuffer = this.buffer;
     final int writerRemaining = buffer.remaining();
@@ -382,6 +381,23 @@ public abstract class AbstractDataReader extends InputStream implements DataRead
       readBuffer.limit(readLimit);
       return writerRemaining;
     }
+  }
+
+  @Override
+  public int readAll(final ByteBuffer buffer) {
+    final int size = buffer.remaining();
+    try {
+      while (buffer.hasRemaining()) {
+        final var count = readInternal(buffer);
+        if (count < 0) {
+          throw new EndOfFileException();
+        }
+      }
+    } catch (final IOException e) {
+      throw Exceptions.toRuntimeException(e);
+    }
+    buffer.flip();
+    return size;
   }
 
   protected abstract int readInternal(ByteBuffer buffer) throws IOException;
@@ -413,9 +429,10 @@ public abstract class AbstractDataReader extends InputStream implements DataRead
   }
 
   @Override
-  public void setByteOrder(final ByteOrder byteOrder) {
+  public AbstractDataReader setByteOrder(final ByteOrder byteOrder) {
     this.buffer.order(byteOrder);
     this.tempBuffer.order(byteOrder);
+    return this;
   }
 
   @Override
@@ -443,9 +460,12 @@ public abstract class AbstractDataReader extends InputStream implements DataRead
       while (count > remaining) {
         count -= remaining;
         this.buffer.position(this.buffer.limit());
-        remaining = ensureRemaining();
-        if (remaining == -1) {
-          return;
+        remaining = this.buffer.remaining();
+        if (remaining == 0) {
+          remaining = ensureRemaining();
+          if (remaining == -1) {
+            return;
+          }
         }
       }
     }
@@ -454,8 +474,61 @@ public abstract class AbstractDataReader extends InputStream implements DataRead
   }
 
   @Override
+  public String toFullString() {
+    final int originalPosition = this.buffer.position();
+    final int originalLimit = this.buffer.limit();
+    try {
+      this.buffer.position(0);
+
+      final byte[] data = new byte[this.buffer.limit()];
+      this.buffer.get(data);
+      return new String(data, StandardCharsets.US_ASCII);
+    } finally {
+      this.buffer.position(originalPosition);
+      this.buffer.position(originalLimit);
+    }
+  }
+
+  @Override
   public String toString() {
     return toString(this.buffer);
+  }
+
+  private String toString(final ByteBuffer buffer) {
+    final int originalPosition = buffer.position();
+    final int originalLimit = buffer.limit();
+    try {
+      int i = originalPosition;
+      final int max = buffer.limit();
+      if (buffer.remaining() == 0) {
+        if (buffer.limit() == 0) {
+          buffer.position(0);
+          i = this.lastLimit;
+          buffer.limit(i);
+        } else {
+          buffer.position(0);
+        }
+      }
+      final int min = Math.max(0, i - 500);
+      buffer.position(min);
+      final byte[] before = new byte[i - min];
+      buffer.get(before);
+      char c;
+      byte[] after;
+      try {
+        c = (char)buffer.get();
+        after = new byte[max - i - 1];
+        buffer.get(after);
+      } catch (final Exception e) {
+        c = ' ';
+        after = new byte[0];
+      }
+      return new String(before, StandardCharsets.US_ASCII) + "█" + ((Character)c).toString()
+        .replaceAll("\\r", "\\n") + "█" + new String(after, StandardCharsets.US_ASCII);
+    } finally {
+      buffer.position(originalPosition);
+      buffer.limit(originalLimit);
+    }
   }
 
   @Override

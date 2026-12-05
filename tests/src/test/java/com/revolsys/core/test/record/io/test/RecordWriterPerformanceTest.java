@@ -2,13 +2,13 @@ package com.revolsys.core.test.record.io.test;
 
 import java.nio.file.Path;
 import java.sql.Date;
-import java.sql.Timestamp;
+import java.time.Instant;
 import java.util.Calendar;
 import java.util.GregorianCalendar;
 
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.data.type.DataTypes;
-
+import com.revolsys.data.type.DataType;
+import com.revolsys.data.type.DataTypes;
+import com.revolsys.exception.Exceptions;
 import com.revolsys.geometry.model.GeometryDataTypes;
 import com.revolsys.geometry.model.impl.PointDoubleXY;
 import com.revolsys.io.IoFactory;
@@ -109,7 +109,8 @@ public class RecordWriterPerformanceTest {
 
   private static void writeRecords(final Path basePath, final RecordDefinition recordDefinition,
     final RecordWriterFactory writerFactory) {
-    final String fileExtension = writerFactory.getFileExtensions().get(0);
+    final String fileExtension = writerFactory.getFileExtensions()
+      .get(0);
     final Resource resource = new PathResource(basePath.resolve("records." + fileExtension));
     final Record record = newRecord(recordDefinition, 0);
     // Prime the code to avoid initialization in timings
@@ -128,19 +129,17 @@ public class RecordWriterPerformanceTest {
       final long seconds = ellapsedTime / 1000 % 60;
       final long minutes = ellapsedTime / 60000 % 60;
       System.out.println(writerFactory.getName() + "\t" + minutes + ":" + seconds + "." + millis
-        + "\t" + resource.getFile().length());
+        + "\t" + resource.getFile()
+          .length());
     } finally {
       resource.delete();
     }
     for (int i = 0; i < 10; i++) {
       System.gc();
-      synchronized (record) {
-        try {
-          record.wait(1000);
-        } catch (final InterruptedException e) {
-          // TODO Auto-generated catch block
-          e.printStackTrace();
-        }
+      try {
+        Thread.sleep(1000);
+      } catch (final InterruptedException e) {
+        throw Exceptions.toRuntimeException(e);
       }
     }
   }

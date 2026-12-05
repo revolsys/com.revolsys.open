@@ -1,15 +1,12 @@
 package com.revolsys.record.query;
 
-import java.io.IOException;
 import java.sql.PreparedStatement;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.exception.Exceptions;
-
-import com.revolsys.record.schema.FieldDefinition;
+import com.revolsys.data.type.DataType;
 import com.revolsys.record.schema.RecordStore;
 
 public abstract class AbstractBinaryQueryValue implements QueryValue {
@@ -18,64 +15,62 @@ public abstract class AbstractBinaryQueryValue implements QueryValue {
 
   private QueryValue right;
 
-  public AbstractBinaryQueryValue(final QueryValue left, final QueryValue right) {
-    this.left = left;
-    this.right = right;
-    if (left instanceof ColumnReference && right instanceof Value) {
-      final ColumnReference column = (ColumnReference)left;
-      final Value value = (Value)right;
-      final FieldDefinition fieldDefinition = column.getFieldDefinition();
-      value.setFieldDefinition(fieldDefinition);
+  private ColumnReference column;
+
+  public AbstractBinaryQueryValue(final List<QueryValue> parameters) {
+    final int parameterCount = parameters.size();
+    if (parameterCount == 2) {
+      final QueryValue left = parameters.get(0);
+      final QueryValue right = parameters.get(0);
+      init(left, right);
+    } else {
+      throw new IllegalArgumentException(
+        getClass() + "  requires 2 arguments not " + parameterCount + ": " + parameters);
     }
   }
 
-  protected void appendLeft(final Appendable sql, final Query query,
-    final RecordStore recordStore) {
-    try {
-      if (this.left == null) {
-        sql.append("NULL");
-      } else {
-        this.left.appendSql(query, recordStore, sql);
-      }
-      sql.append(" ");
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+  public AbstractBinaryQueryValue(final QueryValue left, final QueryValue right) {
+    init(left, right);
+  }
 
+  protected void appendLeft(final QueryStatement statement, final RecordStore recordStore,
+    final SqlAppendable sql) {
+    if (this.left == null) {
+      sql.append("NULL");
+    } else {
+      this.left.appendSql(statement, recordStore, sql);
     }
+    sql.append(" ");
   }
 
   @Override
-  public int appendParameters(int index, final PreparedStatement statement) {
+  public int appendParameters(int index, Map<String, Object> parameters, final PreparedStatement statement) {
     if (this.left != null) {
-      if (this.right instanceof ColumnReference && !(this.left instanceof ColumnReference)) {
-        final FieldDefinition rightFieldDefinition = ((ColumnReference)this.right)
-          .getFieldDefinition();
-        this.left.setFieldDefinition(rightFieldDefinition);
+      if (this.right instanceof final ColumnReference column
+        && !(this.left instanceof ColumnReference)) {
+        final var c = column.getColumn();
+        this.left.setColumn(c);
       }
-      index = this.left.appendParameters(index, statement);
+      index = this.left.appendParameters(index, parameters, statement);
     }
     if (this.right != null) {
-      if (this.left instanceof ColumnReference && !(this.right instanceof ColumnReference)) {
-        final FieldDefinition rightFieldDefinition = ((ColumnReference)this.left)
-          .getFieldDefinition();
-        this.right.setFieldDefinition(rightFieldDefinition);
+      if (this.left instanceof final ColumnReference column
+        && !(this.right instanceof ColumnReference)) {
+        final var c = column.getColumn();
+        this.right.setColumn(c);
       }
-      index = this.right.appendParameters(index, statement);
+      index = this.right.appendParameters(index, parameters, statement);
     }
     return index;
   }
 
-  protected void appendRight(final Appendable sql, final Query query,
-    final RecordStore recordStore) {
-    try {
-      sql.append(" ");
-      if (this.right == null) {
-        sql.append("NULL");
-      } else {
-        this.right.appendSql(query, recordStore, sql);
-      }
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+  protected void appendRight(final QueryStatement statement, final RecordStore recordStore,
+    final SqlAppendable sql) {
+    sql.append(" ");
+    if (this.right == null) {
+      sql.append("NULL");
+    } else {
+      this.right.appendSql(statement, recordStore, sql);
     }
   }
 
@@ -92,8 +87,19 @@ public abstract class AbstractBinaryQueryValue implements QueryValue {
   public AbstractBinaryQueryValue clone(final TableReference oldTable,
     final TableReference newTable) {
     final AbstractBinaryQueryValue clone = clone();
-    clone.left = this.left.clone(oldTable, newTable);
-    clone.right = this.right.clone(oldTable, newTable);
+    QueryValue left = this.left.clone(oldTable, newTable);
+    QueryValue right = this.right.clone(oldTable, newTable);
+    if (left instanceof ColumnReference && right instanceof Value) {
+      final ColumnReference column = (ColumnReference)left;
+      final Object rightValue = ((Value)right).getValue();
+      right = new Value(column, rightValue);
+    } else if (left instanceof Value && right instanceof ColumnReference) {
+      final ColumnReference column = (ColumnReference)right;
+      final Object leftValue = ((Value)left).getValue();
+      left = new Value(column, leftValue);
+    }
+    clone.left = left;
+    clone.right = right;
     return clone;
   }
 
@@ -110,6 +116,11 @@ public abstract class AbstractBinaryQueryValue implements QueryValue {
     return false;
   }
 
+  @Override
+  public ColumnReference getColumn() {
+    return column;
+  }
+
   @SuppressWarnings("unchecked")
   public <V extends QueryValue> V getLeft() {
     return (V)this.left;
@@ -123,6 +134,22 @@ public abstract class AbstractBinaryQueryValue implements QueryValue {
   @SuppressWarnings("unchecked")
   public <V extends QueryValue> V getRight() {
     return (V)this.right;
+  }
+
+  private void init(final QueryValue left, final QueryValue right) {
+    this.left = left;
+    this.right = right;
+    if (left != null && right instanceof final Value value) {
+      final var column = left.getColumn();
+      if (column != null) {
+        value.setColumn(column);
+      }
+    }
+  }
+
+  @Override
+  public void setColumn(ColumnReference column) {
+    this.column = column;
   }
 
   public void setLeft(final QueryValue left) {

@@ -12,10 +12,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
 
-import org.jeometry.common.logging.Logs;
-
+import com.revolsys.collection.json.JsonObject;
 import com.revolsys.collection.map.MapEx;
-import com.revolsys.record.io.format.json.JsonObject;
+import com.revolsys.logging.Logs;
 import com.revolsys.record.io.format.xml.Xml;
 import com.revolsys.spring.resource.DefaultResourceLoader;
 import com.revolsys.spring.resource.PathResource;
@@ -241,7 +240,7 @@ public class MavenRepository implements URLStreamHandlerFactory {
         String digestContents = null;
         try {
           digestContents = digestResource.contentsAsString();
-          return digestContents.trim().substring(0, 40);
+          return digestContents.strip().substring(0, 40);
         } catch (final Throwable e) {
           if (digestContents == null) {
             Logs.error(this, "Error downloading: " + digestResource, e);

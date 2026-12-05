@@ -5,12 +5,9 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.util.UUID;
 
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.data.type.DataTypes;
-import org.jeometry.common.date.Dates;
-import org.jeometry.common.logging.Logs;
-import org.jeometry.common.number.Doubles;
-
+import com.revolsys.data.type.DataType;
+import com.revolsys.data.type.DataTypes;
+import com.revolsys.date.Dates;
 import com.revolsys.geometry.model.BoundingBox;
 import com.revolsys.geometry.model.Geometry;
 import com.revolsys.geometry.model.GeometryDataTypes;
@@ -21,6 +18,8 @@ import com.revolsys.geometry.model.Polygon;
 import com.revolsys.geometry.model.Punctual;
 import com.revolsys.io.AbstractRecordWriter;
 import com.revolsys.io.PathUtil;
+import com.revolsys.logging.Logs;
+import com.revolsys.number.Doubles;
 import com.revolsys.record.Record;
 import com.revolsys.record.io.format.esri.gdb.xml.type.EsriGeodatabaseXmlFieldType;
 import com.revolsys.record.io.format.esri.gdb.xml.type.EsriGeodatabaseXmlFieldTypeRegistry;
@@ -164,14 +163,18 @@ public class EsriGeodatabaseXmlRecordWriter extends AbstractRecordWriter
     this.out.text("<metadata xml:lang=\"en\">");
     this.out.text("<Esri>");
     this.out.text("<MetaID>{");
-    this.out.text(UUID.randomUUID().toString().toUpperCase());
+    this.out.text(UUID.randomUUID()
+      .toString()
+      .toUpperCase());
     this.out.text("}</MetaID>");
     this.out.text("<CreaDate>");
     final Instant date = Instant.now();
-    this.out.text(Dates.yyyyMMdd.withZone(ZoneId.systemDefault()).format(date));
+    this.out.text(Dates.yyyyMMdd.withZone(ZoneId.systemDefault())
+      .format(date));
     this.out.text("</CreaDate>");
     this.out.text("<CreaTime>");
-    this.out.text(Dates.HHmmssSS.withZone(ZoneId.systemDefault()).format(date));
+    this.out.text(Dates.HHmmssSS.withZone(ZoneId.systemDefault())
+      .format(date));
     this.out.text("</CreaTime>");
     this.out.text("<SyncOnce>TRUE</SyncOnce>");
     this.out.text("</Esri>");
@@ -315,7 +318,7 @@ public class EsriGeodatabaseXmlRecordWriter extends AbstractRecordWriter
 
   private void writeHeader(final Geometry geometry) {
     this.opened = true;
-    this.out.startDocument("UTF-8", "1.0");
+    this.out.startDocument("UTF-8", "1.1");
     this.out.startTag(WORKSPACE);
     this.out.setPrefix(XsiConstants.PREFIX, XsiConstants.NAMESPACE_URI);
     this.out.setPrefix(XmlConstants.XML_SCHEMA_NAMESPACE_PREFIX,

@@ -1,42 +1,40 @@
 package com.revolsys.gis.esri.gdb.file;
 
 import java.io.File;
-import java.io.IOException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import jakarta.annotation.PreDestroy;
 
-import org.jeometry.common.data.identifier.Identifier;
-import org.jeometry.common.data.identifier.SingleIdentifier;
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.data.type.DataTypes;
-import org.jeometry.common.date.Dates;
-import org.jeometry.common.exception.Exceptions;
-import org.jeometry.common.io.PathName;
-import org.jeometry.common.logging.Logs;
-
+import com.revolsys.collection.json.JsonObject;
 import com.revolsys.collection.map.IntHashMap;
+import com.revolsys.data.identifier.Identifier;
+import com.revolsys.data.identifier.SingleIdentifier;
+import com.revolsys.data.type.DataType;
+import com.revolsys.data.type.DataTypes;
+import com.revolsys.date.Dates;
 import com.revolsys.esri.filegdb.jni.EsriFileGdb;
 import com.revolsys.esri.filegdb.jni.Geodatabase;
 import com.revolsys.esri.filegdb.jni.Row;
 import com.revolsys.esri.filegdb.jni.Table;
 import com.revolsys.esri.filegdb.jni.VectorOfWString;
+import com.revolsys.exception.Exceptions;
 import com.revolsys.geometry.model.BoundingBox;
 import com.revolsys.geometry.model.Geometry;
 import com.revolsys.geometry.model.GeometryFactory;
 import com.revolsys.gis.esri.gdb.file.capi.FileGdbDomainCodeTable;
 import com.revolsys.gis.esri.gdb.file.capi.type.GeometryFieldDefinition;
-import com.revolsys.io.BaseCloseable;
 import com.revolsys.io.FileUtil;
+import com.revolsys.io.PathName;
+import com.revolsys.io.PathUtil;
 import com.revolsys.io.Writer;
-import com.revolsys.jdbc.JdbcUtils;
-import com.revolsys.parallel.SingleThreadExecutor;
+import com.revolsys.logging.Logs;
 import com.revolsys.record.Record;
 import com.revolsys.record.code.CodeTable;
 import com.revolsys.record.io.format.esri.gdb.xml.model.DEFeatureClass;
@@ -48,7 +46,6 @@ import com.revolsys.record.io.format.esri.gdb.xml.model.EsriGdbXmlSerializer;
 import com.revolsys.record.io.format.esri.gdb.xml.model.EsriXmlRecordDefinitionUtil;
 import com.revolsys.record.io.format.esri.gdb.xml.model.Field;
 import com.revolsys.record.io.format.esri.gdb.xml.model.SpatialReference;
-import com.revolsys.record.io.format.json.JsonObject;
 import com.revolsys.record.query.BinaryCondition;
 import com.revolsys.record.query.CollectionValue;
 import com.revolsys.record.query.ColumnReference;
@@ -57,8 +54,11 @@ import com.revolsys.record.query.ILike;
 import com.revolsys.record.query.Like;
 import com.revolsys.record.query.OrderBy;
 import com.revolsys.record.query.Query;
+import com.revolsys.record.query.QueryStatement;
 import com.revolsys.record.query.QueryValue;
+import com.revolsys.record.query.SqlAppendable;
 import com.revolsys.record.query.SqlCondition;
+import com.revolsys.record.query.StringBuilderSqlAppendable;
 import com.revolsys.record.query.Value;
 import com.revolsys.record.query.functions.EnvelopeIntersects;
 import com.revolsys.record.query.functions.JsonValue;
@@ -70,6 +70,7 @@ import com.revolsys.record.schema.RecordDefinitionImpl;
 import com.revolsys.record.schema.RecordDefinitionProxy;
 import com.revolsys.record.schema.RecordStoreSchema;
 import com.revolsys.record.schema.RecordStoreSchemaElement;
+import com.revolsys.util.BaseCloseable;
 
 public class FileGdbRecordStore extends AbstractRecordStore {
 
@@ -77,10 +78,19 @@ public class FileGdbRecordStore extends AbstractRecordStore {
 
   private static IntHashMap<String> WKT_BY_ID = new IntHashMap<>();
 
-  private static final SingleThreadExecutor TASK_EXECUTOR;
   static {
-    TASK_EXECUTOR = new SingleThreadExecutor("ESRI FGDB Create Thread", new FgdbApiInit());
-    TASK_EXECUTOR.waitForRunning();
+    Thread.ofPlatform()
+      .name("ESRI FGDB Create Thread")
+      .start(() -> {
+        new FgdbApiInit().run();
+        final ReentrantLock l = new ReentrantLock();
+        try {
+          l.newCondition()
+            .await();
+        } catch (final InterruptedException e) {
+          l.unlock();
+        }
+      });
   }
 
   public static SpatialReference getSpatialReference(final GeometryFactory geometryFactory) {
@@ -103,7 +113,8 @@ public class FileGdbRecordStore extends AbstractRecordStore {
   }
 
   public static String toCatalogPath(final PathName path) {
-    return path.getPath().replaceAll("/", "\\\\");
+    return path.getPath()
+      .replaceAll("/", "\\\\");
   }
 
   private PathName defaultSchemaPath = PathName.ROOT;
@@ -124,9 +135,12 @@ public class FileGdbRecordStore extends AbstractRecordStore {
 
   private boolean createAreaField = false;
 
+  private final ThreadLocal<FileGdbWriter> threadWriter = new ThreadLocal<>();
+
   FileGdbRecordStore(final File file) {
     this.fileName = FileUtil.getCanonicalPath(file);
-    setConnectionProperties(JsonObject.hash("url", FileUtil.toUrl(file).toString()));
+    setConnectionProperties(JsonObject.hash("url", FileUtil.toUrl(file)
+      .toString()));
     setCreateMissingRecordStore(true);
     setCreateMissingTables(true);
     addSqlQueryAppender(EnvelopeIntersects.class, this::appendFakeTrue);
@@ -157,128 +171,111 @@ public class FileGdbRecordStore extends AbstractRecordStore {
     this.geodatabase.alterDomain(domain);
   }
 
-  private void appendCollectionValue(final Query query, final Appendable sql,
+  private void appendCollectionValue(final QueryStatement statement, final SqlAppendable sql,
     final QueryValue condition) {
-    try {
-      final CollectionValue collectionValue = (CollectionValue)condition;
-      final List<Object> values = collectionValue.getValues();
-      boolean first = true;
-      for (final Object value : values) {
-        if (first) {
-          first = false;
-        } else {
-          sql.append(", ");
-        }
-        appendValue(sql, value);
+    final CollectionValue collectionValue = (CollectionValue)condition;
+    final List<Object> values = collectionValue.getValues();
+    boolean first = true;
+    for (final Object value : values) {
+      if (first) {
+        first = false;
+      } else {
+        sql.append(", ");
       }
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      appendValue(sql, value);
     }
   }
 
-  private void appendFakeTrue(final Query query, final Appendable sql,
+  private void appendFakeTrue(final QueryStatement statement, final SqlAppendable sql,
     final QueryValue queryValue) {
-    try {
-      sql.append("1 = 1");
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
-    }
+    sql.append("1 = 1");
   }
 
-  private void appendLike(final Query query, final Appendable sql, final QueryValue condition) {
-    try {
-      final BinaryCondition like = (BinaryCondition)condition;
-      final QueryValue left = like.getLeft();
-      final QueryValue right = like.getRight();
-      sql.append("UPPER(CAST(");
-      appendQueryValue(query, sql, left);
-      sql.append(" AS VARCHAR(4000))) LIKE ");
-      if (right instanceof Value) {
-        final Value valueCondition = (Value)right;
-        final Object value = valueCondition.getValue();
-        sql.append("'");
-        if (value != null) {
-          final String string = DataTypes.toString(value);
-          sql.append(string.toUpperCase().replaceAll("'", "''"));
-        }
-        sql.append("'");
-      } else {
-        appendQueryValue(query, sql, right);
-      }
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
-    }
-  }
-
-  private void appendSqlCondition(final Query query, final Appendable sql,
+  private void appendLike(final QueryStatement statement, final SqlAppendable sql,
     final QueryValue condition) {
-    try {
-      final SqlCondition sqlCondition = (SqlCondition)condition;
-      final String where = sqlCondition.getSql();
-      final List<Object> parameters = sqlCondition.getParameterValues();
-      if (parameters.isEmpty()) {
-        if (where.indexOf('?') > -1) {
-          throw new IllegalArgumentException(
-            "No arguments specified for a where clause with placeholders: " + where);
-        } else {
-          sql.append(where);
-        }
-      } else {
-        final Matcher matcher = PLACEHOLDER_PATTERN.matcher(where);
-        int i = 0;
-        while (matcher.find()) {
-          if (i >= parameters.size()) {
-            throw new IllegalArgumentException(
-              "Not enough arguments for where clause with placeholders: " + where);
-          }
-          final Object argument = parameters.get(i);
-          final StringBuilder replacement = new StringBuilder();
-          matcher.appendReplacement(replacement, DataTypes.toString(argument));
-          sql.append(replacement);
-          appendValue(sql, argument);
-          i++;
-        }
-        final StringBuilder tail = new StringBuilder();
-        matcher.appendTail(tail);
-        sql.append(tail);
+    final BinaryCondition like = (BinaryCondition)condition;
+    final QueryValue left = like.getLeft();
+    final QueryValue right = like.getRight();
+    sql.append("UPPER(CAST(");
+    appendQueryValue(statement, sql, left);
+    sql.append(" AS VARCHAR(4000))) LIKE ");
+    if (right instanceof Value) {
+      final Value valueCondition = (Value)right;
+      final Object value = valueCondition.getValue();
+      sql.append("'");
+      if (value != null) {
+        final String string = DataTypes.toString(value);
+        sql.append(string.toUpperCase()
+          .replaceAll("'", "''"));
       }
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      sql.append("'");
+    } else {
+      appendQueryValue(statement, sql, right);
     }
   }
 
-  private void appendValue(final Appendable buffer, Object value) throws IOException {
+  private void appendSqlCondition(final QueryStatement statement, final SqlAppendable sql,
+    final QueryValue condition) {
+    final SqlCondition sqlCondition = (SqlCondition)condition;
+    final String where = sqlCondition.getSql();
+    final List<Object> parameters = sqlCondition.getParameterValues();
+    if (parameters.isEmpty()) {
+      if (where.indexOf('?') > -1) {
+        throw new IllegalArgumentException(
+          "No arguments specified for a where clause with placeholders: " + where);
+      } else {
+        sql.append(where);
+      }
+    } else {
+      final Matcher matcher = PLACEHOLDER_PATTERN.matcher(where);
+      int i = 0;
+      while (matcher.find()) {
+        if (i >= parameters.size()) {
+          throw new IllegalArgumentException(
+            "Not enough arguments for where clause with placeholders: " + where);
+        }
+        final Object argument = parameters.get(i);
+        final StringBuilder replacement = new StringBuilder();
+        matcher.appendReplacement(replacement, DataTypes.toString(argument));
+        sql.append(replacement);
+        appendValue(sql, argument);
+        i++;
+      }
+      final StringBuilder tail = new StringBuilder();
+      matcher.appendTail(tail);
+      sql.append(tail);
+    }
+  }
+
+  private void appendValue(final QueryStatement statement, final SqlAppendable sql,
+    final QueryValue condition) {
+    final Value valueCondition = (Value)condition;
+    Object value = valueCondition.getValue();
+    if (value instanceof Identifier) {
+      final Identifier identifier = (Identifier)value;
+      value = identifier.getValue(0);
+    }
+    appendValue(sql, value);
+  }
+
+  private void appendValue(final SqlAppendable sl, Object value) {
     if (value instanceof SingleIdentifier) {
       final SingleIdentifier identifier = (SingleIdentifier)value;
       value = identifier.getValue(0);
     }
     if (value == null) {
-      buffer.append("''");
+      sl.append("''");
     } else if (value instanceof Number) {
-      buffer.append(value.toString());
+      sl.append(value.toString());
     } else if (value instanceof java.util.Date) {
       final String stringValue = Dates.format("yyyy-MM-dd", (java.util.Date)value);
-      buffer.append("DATE '" + stringValue + "'");
+      sl.append("DATE '" + stringValue + "'");
     } else {
       final Object value1 = value;
       final String stringValue = DataTypes.toString(value1);
-      buffer.append("'");
-      buffer.append(stringValue.replaceAll("'", "''"));
-      buffer.append("'");
-    }
-  }
-
-  private void appendValue(final Query query, final Appendable sql, final QueryValue condition) {
-    try {
-      final Value valueCondition = (Value)condition;
-      Object value = valueCondition.getValue();
-      if (value instanceof Identifier) {
-        final Identifier identifier = (Identifier)value;
-        value = identifier.getValue(0);
-      }
-      appendValue(sql, value);
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      sl.append("'");
+      sl.append(stringValue.replaceAll("'", "''"));
+      sl.append("'");
     }
   }
 
@@ -295,9 +292,9 @@ public class FileGdbRecordStore extends AbstractRecordStore {
     synchronized (this.geodatabase) {
       try {
         if (!isClosed()) {
-          final Writer<Record> writer = getThreadProperty("writer");
+          final Writer<Record> writer = this.threadWriter.get();
           if (writer != null) {
-            setThreadProperty("writer", null);
+            this.threadWriter.set(null);
             writer.close();
           }
           for (final TableReference table : this.tableByCatalogPath.values()) {
@@ -401,7 +398,7 @@ public class FileGdbRecordStore extends AbstractRecordStore {
       } else {
         typePath = recordDefinition.getPathName();
       }
-      final StringBuilder whereClause = getWhereClause(query);
+      final SqlAppendable whereClause = getWhereClause(query);
       final BoundingBox boundingBox = QueryValue.getBoundingBox(query);
 
       final TableReference table = getTableReference(recordDefinition);
@@ -409,9 +406,9 @@ public class FileGdbRecordStore extends AbstractRecordStore {
         if (whereClause.length() == 0) {
           return table.getRecordCount();
         } else {
-          final StringBuilder sql = new StringBuilder();
+          final StringBuilderSqlAppendable sql = SqlAppendable.stringBuilder();
           sql.append("SELECT OBJECTID FROM ");
-          sql.append(JdbcUtils.getTableName(typePath.toString()));
+          sql.append(PathUtil.getName(typePath.toString()));
           if (whereClause.length() > 0) {
             sql.append(" WHERE ");
             sql.append(whereClause);
@@ -419,7 +416,7 @@ public class FileGdbRecordStore extends AbstractRecordStore {
 
           try (
             TableWrapper tableWrapper = table.connect();
-            final FileGdbEnumRowsIterator rows = tableWrapper.query(sql.toString(), true)) {
+            final FileGdbEnumRowsIterator rows = tableWrapper.query(sql.toSqlString(), true)) {
             int count = 0;
             for (@SuppressWarnings("unused")
             final Row row : rows) {
@@ -434,9 +431,9 @@ public class FileGdbRecordStore extends AbstractRecordStore {
         if (geometryField == null || boundingBox.isEmpty()) {
           return 0;
         } else {
-          final StringBuilder sql = new StringBuilder();
+          final StringBuilderSqlAppendable sql = SqlAppendable.stringBuilder();
           sql.append("SELECT " + geometryField.getName() + " FROM ");
-          sql.append(JdbcUtils.getTableName(typePath.toString()));
+          sql.append(PathUtil.getName(typePath.toString()));
           if (whereClause.length() > 0) {
             sql.append(" WHERE ");
             sql.append(whereClause);
@@ -444,7 +441,7 @@ public class FileGdbRecordStore extends AbstractRecordStore {
 
           try (
             TableWrapper tableWrapper = table.connect();
-            final FileGdbEnumRowsIterator rows = tableWrapper.query(sql.toString(), false)) {
+            final FileGdbEnumRowsIterator rows = tableWrapper.query(sql.toSqlString(), false)) {
             int count = 0;
             for (final Row row : rows) {
               final Geometry geometry = (Geometry)geometryField.getValue(row);
@@ -555,7 +552,7 @@ public class FileGdbRecordStore extends AbstractRecordStore {
   private TableReference getTableReference(final PathName path) {
     final FileGdbRecordDefinition recordDefinition = getRecordDefinition(path);
     if (recordDefinition != null) {
-      return recordDefinition.getTableReference();
+      return recordDefinition.getEsriTableReference();
     }
     return null;
   }
@@ -565,7 +562,7 @@ public class FileGdbRecordStore extends AbstractRecordStore {
     if (fileGdbRecordDefinition == null) {
       return null;
     } else {
-      return fileGdbRecordDefinition.getTableReference();
+      return fileGdbRecordDefinition.getEsriTableReference();
     }
   }
 
@@ -585,8 +582,8 @@ public class FileGdbRecordStore extends AbstractRecordStore {
     return null;
   }
 
-  protected StringBuilder getWhereClause(final Query query) {
-    final StringBuilder whereClause = new StringBuilder();
+  protected StringBuilderSqlAppendable getWhereClause(final Query query) {
+    final StringBuilderSqlAppendable whereClause = SqlAppendable.stringBuilder();
     final Condition whereCondition = query.getWhereCondition();
     if (!whereCondition.isEmpty()) {
       appendQueryValue(query, whereClause, whereCondition);
@@ -648,13 +645,14 @@ public class FileGdbRecordStore extends AbstractRecordStore {
   }
 
   @Override
-  public void insertRecord(final Record record) {
+  public Record insertRecord(final Record record) {
     try (
       TableWrapper tableWrapper = getTableWrapper(record)) {
       if (tableWrapper != null) {
         tableWrapper.insertRecord(record);
       }
     }
+    return record;
   }
 
   public boolean isCreateAreaField() {
@@ -706,7 +704,6 @@ public class FileGdbRecordStore extends AbstractRecordStore {
     return null;
   }
 
-  @Override
   public FileGdbQueryIterator newIterator(final Query query, final Map<String, Object> properties) {
     PathName pathName = query.getTablePath();
     final RecordDefinition recordDefinition = query.getRecordDefinition();
@@ -720,8 +717,8 @@ public class FileGdbRecordStore extends AbstractRecordStore {
     final String catalogPath = fileGdbRecordDefinition.getCatalogPath();
     final BoundingBox boundingBox = QueryValue.getBoundingBox(query);
     final List<OrderBy> orderBy = query.getOrderBy();
-    final StringBuilder whereClause = getWhereClause(query);
-    StringBuilder sql = new StringBuilder();
+    final StringBuilderSqlAppendable whereClause = getWhereClause(query);
+    StringBuilderSqlAppendable sql = SqlAppendable.stringBuilder();
     if (orderBy.isEmpty() || boundingBox != null) {
       if (!orderBy.isEmpty()) {
         Logs.error(this, "Unable to sort on " + fileGdbRecordDefinition.getPathName() + " "
@@ -732,10 +729,10 @@ public class FileGdbRecordStore extends AbstractRecordStore {
       sql.append("SELECT ");
       query.appendSelect(sql);
       sql.append(" FROM ");
-      sql.append(JdbcUtils.getTableName(catalogPath));
+      sql.append(PathUtil.getName(catalogPath));
       if (whereClause.length() > 0) {
         sql.append(" WHERE ");
-        sql.append(whereClause);
+        sql.append(whereClause.toString());
       }
       boolean useOrderBy = true;
       if (orderBy.size() == 1) {
@@ -744,7 +741,8 @@ public class FileGdbRecordStore extends AbstractRecordStore {
         if (field instanceof ColumnReference) {
           final ColumnReference column = (ColumnReference)field;
           final String fieldName = column.getAliasName();
-          if (order.isAscending() && fieldName.toString().equals("OBJECTID")) {
+          if (order.isAscending() && fieldName.toString()
+            .equals("OBJECTID")) {
             useOrderBy = false;
           }
         }
@@ -785,7 +783,7 @@ public class FileGdbRecordStore extends AbstractRecordStore {
     }
 
     final FileGdbQueryIterator iterator = new FileGdbQueryIterator(this, fileGdbRecordDefinition,
-      sql.toString(), boundingBox, query, query.getOffset(), query.getLimit());
+      sql.toSqlString(), boundingBox, query, query.getOffset(), query.getLimit());
     iterator.setStatistics(query.getStatistics());
     return iterator;
   }
@@ -803,18 +801,18 @@ public class FileGdbRecordStore extends AbstractRecordStore {
         } else if (!idFieldName.equals("OBJECTID")) {
           AtomicLong idGenerator = this.idGenerators.get(typePath);
           if (idGenerator == null) {
-            long maxId = 0;
-            for (final Record record : getRecords(typePath)) {
+            final AtomicLong maxId = new AtomicLong();
+            newQuery(typePath).forEachRecord(record -> {
               final Identifier id = record.getIdentifier();
               final Object firstId = id.getValue(0);
               if (firstId instanceof Number) {
                 final Number number = (Number)firstId;
-                if (number.longValue() > maxId) {
-                  maxId = number.longValue();
+                if (number.longValue() > maxId.get()) {
+                  maxId.set(number.longValue());
                 }
               }
-            }
-            idGenerator = new AtomicLong(maxId);
+            });
+            idGenerator = maxId;
             this.idGenerators.put(typePath, idGenerator);
           }
           return Identifier.newIdentifier(idGenerator.incrementAndGet());
@@ -832,10 +830,10 @@ public class FileGdbRecordStore extends AbstractRecordStore {
 
   @Override
   public FileGdbWriter newRecordWriter(final boolean throwExceptions) {
-    FileGdbWriter writer = getThreadProperty("writer");
+    FileGdbWriter writer = this.threadWriter.get();
     if (writer == null || writer.isClosed()) {
       writer = new FileGdbWriter(this);
-      setThreadProperty("writer", writer);
+      this.threadWriter.set(writer);
     }
     return writer;
   }
@@ -960,7 +958,8 @@ public class FileGdbRecordStore extends AbstractRecordStore {
     if (table == null) {
       return null;
     } else {
-      return table.connect().wrap();
+      return table.connect()
+        .wrap();
     }
   }
 

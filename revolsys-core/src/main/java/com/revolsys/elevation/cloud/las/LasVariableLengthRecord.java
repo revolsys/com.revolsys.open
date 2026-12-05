@@ -2,8 +2,7 @@ package com.revolsys.elevation.cloud.las;
 
 import java.util.Arrays;
 
-import org.jeometry.common.exception.Exceptions;
-
+import com.revolsys.exception.Exceptions;
 import com.revolsys.util.Pair;
 
 public class LasVariableLengthRecord implements Cloneable {
@@ -31,10 +30,10 @@ public class LasVariableLengthRecord implements Cloneable {
     final String description, final Object value) {
     this(pointCloud.getHeader(), key, description);
     final LasVariableLengthRecordConverter converter = LasPointCloudHeader
-      .getVariableLengthRecordConverter(this.key);
+      .getVariableLengthRecordConverter(key);
     if (converter == null) {
       throw new IllegalArgumentException(
-        "Setting LAS record type " + this.key + "=" + value + " is not supported");
+        "Setting LAS record type " + key + "=" + value + " is not supported");
     }
     this.value = value;
     this.valueInitialized = true;
@@ -82,7 +81,7 @@ public class LasVariableLengthRecord implements Cloneable {
     try {
       return (LasVariableLengthRecord)super.clone();
     } catch (final CloneNotSupportedException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 

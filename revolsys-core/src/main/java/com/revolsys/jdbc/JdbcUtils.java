@@ -20,50 +20,20 @@ import java.util.Enumeration;
 import java.util.List;
 
 import javax.management.ObjectName;
-import javax.sql.DataSource;
 
-import org.jeometry.common.exception.Exceptions;
-import org.jeometry.common.io.PathName;
-import org.jeometry.common.logging.Logs;
-import org.springframework.dao.DataAccessException;
-import org.springframework.jdbc.datasource.DataSourceUtils;
-import org.springframework.jdbc.support.SQLExceptionTranslator;
-import org.springframework.jdbc.support.SQLStateSQLExceptionTranslator;
-
+import com.revolsys.collection.json.JsonObject;
 import com.revolsys.collection.map.MapEx;
+import com.revolsys.io.PathName;
 import com.revolsys.io.PathUtil;
-import com.revolsys.jdbc.exception.JdbcExceptionTranslator;
 import com.revolsys.jdbc.field.JdbcFieldDefinition;
 import com.revolsys.jdbc.field.JdbcFieldDefinitions;
-import com.revolsys.record.io.format.json.JsonObject;
-import com.revolsys.record.query.Condition;
+import com.revolsys.logging.Logs;
 import com.revolsys.record.query.Query;
-import com.revolsys.record.query.QueryValue;
-import com.revolsys.record.schema.RecordDefinition;
-import com.revolsys.record.schema.RecordStore;
+import com.revolsys.record.query.SqlAppendable;
+import com.revolsys.record.query.StringBuilderSqlAppendable;
 import com.revolsys.util.Property;
-import com.revolsys.util.Strings;
 
 public final class JdbcUtils {
-
-  public static void appendQueryValue(final StringBuilder sql, final Query query,
-    final QueryValue queryValue) {
-    final RecordDefinition recordDefinition = query.getRecordDefinition();
-    if (recordDefinition == null) {
-      queryValue.appendSql(query, null, sql);
-    } else {
-      final RecordStore recordStore = recordDefinition.getRecordStore();
-      queryValue.appendSql(query, recordStore, sql);
-    }
-  }
-
-  public static void appendWhere(final StringBuilder sql, final Query query) {
-    final Condition where = query.getWhereCondition();
-    if (!where.isEmpty()) {
-      sql.append(" WHERE ");
-      appendQueryValue(sql, query, where);
-    }
-  }
 
   public static String cleanObjectName(final String objectName) {
     return objectName.replaceAll("[^a-zA-Z\\._]", "");
@@ -98,37 +68,6 @@ public final class JdbcUtils {
     close(statement);
   }
 
-  public static void commit(final Connection connection) {
-    try {
-      connection.commit();
-    } catch (final SQLException e) {
-    }
-  }
-
-  public static void delete(final Connection connection, final String tableName,
-    final String idColumn, final Object id) {
-
-    final String sql = "DELETE FROM " + cleanObjectName(tableName) + " WHERE "
-      + cleanObjectName(idColumn) + " = ?";
-    try {
-      final PreparedStatement statement = connection.prepareStatement(sql);
-      try {
-        setValue(statement, 1, id);
-        statement.executeQuery();
-      } catch (final SQLException e) {
-        Logs.error(JdbcUtils.class, "Unable to delete:" + sql, e);
-        throw new RuntimeException("Unable to delete:" + sql, e);
-      } finally {
-        close(statement);
-        connection.commit();
-      }
-    } catch (final SQLException e) {
-      Logs.error(JdbcUtils.class, "Invalid table name or id column: " + sql, e);
-      throw new IllegalArgumentException("Invalid table name or id column: " + sql);
-    }
-
-  }
-
   public static int executeUpdate(final Connection connection, final String sql,
     final Object... parameters) throws SQLException {
     final PreparedStatement statement = connection.prepareStatement(sql);
@@ -140,15 +79,13 @@ public final class JdbcUtils {
     }
   }
 
-  public static int executeUpdate(final DataSource dataSource, final String sql,
+  public static int executeUpdate(final JdbcDataSource dataSource, final String sql,
     final Object... parameters) {
-    final Connection connection = getConnection(dataSource);
-    try {
+    try (
+      final Connection connection = dataSource.getConnection()) {
       return executeUpdate(connection, sql, parameters);
     } catch (final SQLException e) {
-      throw getException(dataSource, "Update", sql, e);
-    } finally {
-      release(connection, dataSource);
+      throw dataSource.getException("Update", sql, e);
     }
   }
 
@@ -158,57 +95,34 @@ public final class JdbcUtils {
     return (BigDecimal[])array.getArray();
   }
 
-  public static Connection getConnection(final DataSource dataSource) {
-    try {
-      Connection connection = DataSourceUtils.doGetConnection(dataSource);
-      if (connection.isClosed()) {
-        DataSourceUtils.doReleaseConnection(connection, dataSource);
-        connection = DataSourceUtils.doGetConnection(dataSource);
-      }
-
-      return connection;
-    } catch (final SQLException e) {
-      throw getException(dataSource, "Get Connection", null, e);
-    }
-  }
-
   public static String getDeleteSql(final Query query) {
     final PathName tablePath = query.getTablePath();
     final String dbTableName = getQualifiedTableName(tablePath);
 
-    final StringBuilder sql = new StringBuilder();
+    final StringBuilderSqlAppendable sql = SqlAppendable.stringBuilder();
     sql.append("DELETE FROM ");
     sql.append(dbTableName);
     sql.append(" T ");
-    appendWhere(sql, query);
-    return sql.toString();
+    query.appendWhere(sql, true);
+    return sql.toSqlString();
   }
 
-  public static RuntimeException getException(final DataSource dataSource, final String task,
-    final String sql, final SQLException e) {
-    SQLExceptionTranslator translator;
-    if (dataSource == null) {
-      translator = new SQLStateSQLExceptionTranslator();
-    } else {
-      translator = new JdbcExceptionTranslator(dataSource);
-    }
-    final DataAccessException exception = translator.translate(task, sql, e);
-    if (exception == null) {
-      return Exceptions.wrap(Strings.toString("\n", task, sql), e);
-    }
-    return exception;
-  }
-
-  public static String getProductName(final DataSource dataSource) {
+  public static String getProductName(final JdbcDataSource dataSource) {
     if (dataSource == null) {
       return null;
     } else {
-      final Connection connection = getConnection(dataSource);
-      try {
+      try (
+        final Connection connection = dataSource.getConnection()) {
         if (connection == null) {
-          if (dataSource.getClass().getName().toLowerCase().contains("oracle")) {
+          if (dataSource.getClass()
+            .getName()
+            .toLowerCase()
+            .contains("oracle")) {
             return "Oracle";
-          } else if (dataSource.getClass().getName().toLowerCase().contains("postgres")) {
+          } else if (dataSource.getClass()
+            .getName()
+            .toLowerCase()
+            .contains("postgres")) {
             return "PostgreSQL";
           } else {
             return null;
@@ -219,8 +133,6 @@ public final class JdbcUtils {
         }
       } catch (final SQLException e) {
         throw new IllegalArgumentException("Unable to get database product name", e);
-      } finally {
-        release(connection, dataSource);
       }
     }
   }
@@ -278,12 +190,6 @@ public final class JdbcUtils {
     return values;
   }
 
-  public static void release(final Connection connection, final DataSource dataSource) {
-    if (dataSource != null && connection != null) {
-      DataSourceUtils.releaseConnection(connection, dataSource);
-    }
-  }
-
   public static Date selectDate(final Connection connection, final String sql,
     final Object... parameters) throws SQLException {
     final PreparedStatement statement = connection.prepareStatement(sql);
@@ -304,7 +210,7 @@ public final class JdbcUtils {
     }
   }
 
-  public static Date selectDate(final DataSource dataSource, final Connection connection,
+  public static Date selectDate(final JdbcDataSource dataSource, final Connection connection,
     final String sql, final Object... parameters) throws SQLException {
     if (dataSource == null) {
       return selectDate(connection, sql, parameters);
@@ -313,57 +219,12 @@ public final class JdbcUtils {
     }
   }
 
-  public static Date selectDate(final DataSource dataSource, final String sql,
+  public static Date selectDate(final JdbcDataSource dataSource, final String sql,
     final Object... parameters) throws SQLException {
-    final Connection connection = getConnection(dataSource);
-    try {
+    try (
+      final Connection connection = dataSource.getConnection()) {
       return selectDate(connection, sql, parameters);
-    } finally {
-      release(connection, dataSource);
     }
-  }
-
-  public static int selectInt(final Connection connection, final String sql,
-    final Object... parameters) {
-    return selectInt(null, connection, sql, parameters);
-  }
-
-  public static int selectInt(final DataSource dataSource, Connection connection, final String sql,
-    final Object... parameters) {
-    if (dataSource != null) {
-      connection = getConnection(dataSource);
-    }
-    try {
-      final PreparedStatement statement = connection.prepareStatement(sql);
-      try {
-        setParameters(statement, parameters);
-        final ResultSet resultSet = statement.executeQuery();
-        try {
-          if (resultSet.next()) {
-            return resultSet.getInt(1);
-          } else {
-            throw new IllegalArgumentException("Value not found");
-          }
-        } finally {
-          close(resultSet);
-        }
-
-      } finally {
-        close(statement);
-      }
-    } catch (final SQLException e) {
-      throw getException(dataSource, "selectInt", sql, e);
-    } finally {
-      if (dataSource != null) {
-        release(connection, dataSource);
-      }
-    }
-  }
-
-  public static int selectInt(final DataSource dataSource, final String sql,
-    final Object... parameters) {
-    return selectInt(dataSource, null, sql, parameters);
-
   }
 
   public static <T> List<T> selectList(final Connection connection, final String sql,
@@ -408,7 +269,7 @@ public final class JdbcUtils {
     }
   }
 
-  public static long selectLong(final DataSource dataSource, final Connection connection,
+  public static long selectLong(final JdbcDataSource dataSource, final Connection connection,
     final String sql, final Object... parameters) throws SQLException {
     if (dataSource == null) {
       return selectLong(connection, sql, parameters);
@@ -417,13 +278,11 @@ public final class JdbcUtils {
     }
   }
 
-  public static long selectLong(final DataSource dataSource, final String sql,
+  public static long selectLong(final JdbcDataSource dataSource, final String sql,
     final Object... parameters) throws SQLException {
-    final Connection connection = getConnection(dataSource);
-    try {
+    try (
+      final Connection connection = dataSource.getConnection()) {
       return selectLong(connection, sql, parameters);
-    } finally {
-      release(connection, dataSource);
     }
   }
 
@@ -448,13 +307,11 @@ public final class JdbcUtils {
     }
   }
 
-  public static MapEx selectMap(final DataSource dataSource, final String sql,
+  public static MapEx selectMap(final JdbcDataSource dataSource, final String sql,
     final Object... parameters) throws SQLException {
-    final Connection connection = getConnection(dataSource);
-    try {
+    try (
+      final Connection connection = dataSource.getConnection()) {
       return selectMap(connection, sql, parameters);
-    } finally {
-      release(connection, dataSource);
     }
   }
 
@@ -474,7 +331,7 @@ public final class JdbcUtils {
     }
   }
 
-  public static String selectString(final DataSource dataSource, final Connection connection,
+  public static String selectString(final JdbcDataSource dataSource, final Connection connection,
     final String sql, final Object... parameters) throws SQLException {
     if (dataSource == null) {
       return selectString(connection, sql, parameters);
@@ -483,13 +340,11 @@ public final class JdbcUtils {
     }
   }
 
-  public static String selectString(final DataSource dataSource, final String sql,
+  public static String selectString(final JdbcDataSource dataSource, final String sql,
     final Object... parameters) throws SQLException {
-    final Connection connection = getConnection(dataSource);
-    try {
+    try (
+      final Connection connection = dataSource.getConnection()) {
       return selectString(connection, sql, parameters);
-    } finally {
-      release(connection, dataSource);
     }
   }
 
@@ -532,9 +387,11 @@ public final class JdbcUtils {
     }
     try {
       // Cleanup Oracle MBean
-      final ObjectName objectname = new ObjectName("com.oracle.jdbc:type=diagnosability,name="
-        + classLoader.getClass().getName() + "@" + Integer.toHexString(classLoader.hashCode()));
-      ManagementFactory.getPlatformMBeanServer().unregisterMBean(objectname);
+      final ObjectName objectname = new ObjectName(
+        "com.oracle.jdbc:type=diagnosability,name=" + classLoader.getClass()
+          .getName() + "@" + Integer.toHexString(classLoader.hashCode()));
+      ManagementFactory.getPlatformMBeanServer()
+        .unregisterMBean(objectname);
     } catch (final Throwable e) {
       Logs.error(JdbcUtils.class, "Unable to remove Oracle MBean", e);
     }

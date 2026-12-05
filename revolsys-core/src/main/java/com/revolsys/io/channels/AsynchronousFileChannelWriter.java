@@ -5,10 +5,9 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.channels.AsynchronousFileChannel;
 
-import org.jeometry.common.exception.Exceptions;
-
-import com.revolsys.io.BaseCloseable;
+import com.revolsys.exception.Exceptions;
 import com.revolsys.io.EndOfFileException;
+import com.revolsys.util.BaseCloseable;
 
 public class AsynchronousFileChannelWriter extends AbstractChannelWriter implements BaseCloseable {
 
@@ -126,7 +125,7 @@ public class AsynchronousFileChannelWriter extends AbstractChannelWriter impleme
         try {
           channel.close();
         } catch (final IOException e) {
-          throw Exceptions.wrap(e);
+          throw Exceptions.toRuntimeException(e);
         }
       }
     }
@@ -154,7 +153,7 @@ public class AsynchronousFileChannelWriter extends AbstractChannelWriter impleme
         this.available = this.capacity;
       }
     } catch (final Exception e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 }

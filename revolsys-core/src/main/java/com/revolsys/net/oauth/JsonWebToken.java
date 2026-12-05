@@ -18,14 +18,15 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.Base64.Decoder;
 
-import com.revolsys.record.io.format.json.JsonList;
-import com.revolsys.record.io.format.json.JsonObject;
-import com.revolsys.record.io.format.json.JsonParser;
+import com.revolsys.collection.json.JsonObject;
+import com.revolsys.collection.json.JsonParser;
+import com.revolsys.collection.json.Jsonable;
 
-public class JsonWebToken {
+public class JsonWebToken implements Jsonable {
 
   public static JsonObject decodeJson(final String base64) {
-    final byte[] decoded = Base64.getDecoder().decode(base64);
+    final byte[] decoded = Base64.getDecoder()
+      .decode(base64);
     final String string = new String(decoded, StandardCharsets.UTF_8);
     return JsonParser.read(string);
   }
@@ -96,7 +97,7 @@ public class JsonWebToken {
     return getTime("iat");
   }
 
-  private String getIssuer() {
+  public String getIssuer() {
     return getString("iss");
   }
 
@@ -133,29 +134,11 @@ public class JsonWebToken {
     return this.token;
   }
 
-  public boolean isValid(final Iterable<String> issuers) {
-    for (final String issuer : issuers) {
-      if (isValid(issuer)) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  public boolean isValid(final String issuer) {
+  public boolean isValid() {
     try {
-      final String iss = getIssuer();
-      if (!issuer.equals(iss)) {
-        return false;
-      }
-      if (!this.header.equalValue("typ", "JWT") && this.header.hasValue("typ")) {
-        return false;
-      }
-
-      if (!this.header.equalValue("alg", "RS256")) {
-        return false;
-      }
-      if (!this.header.hasValue("kid")) {
+      final var issuer = getIssuer();
+      if (!this.header.equalValue("typ", "JWT") && this.header.hasValue("typ")
+        || !this.header.equalValue("alg", "RS256") || !this.header.hasValue("kid")) {
         return false;
       }
       final Instant now = Instant.now();
@@ -188,13 +171,15 @@ public class JsonWebToken {
       final String tokenToSign = this.token.substring(0, this.token.lastIndexOf('.'));
 
       final String keyId = this.header.getString("kid");
-      for (final JsonObject key : jsonWebKeySet.getJsonList("keys", JsonList.EMPTY).jsonObjects()) {
+      for (final JsonObject key : jsonWebKeySet.<JsonObject> getList("keys")) {
         if (key.equalValue("kid", keyId)) {
           final String n = key.getString("n");
           final String e = key.getString("e");
           if (n != null && e != null) {
-            final byte exponentB[] = Base64.getUrlDecoder().decode(e);
-            final byte modulusB[] = Base64.getUrlDecoder().decode(n);
+            final byte exponentB[] = Base64.getUrlDecoder()
+              .decode(e);
+            final byte modulusB[] = Base64.getUrlDecoder()
+              .decode(n);
             final BigInteger bigExponent = new BigInteger(1, exponentB);
             final BigInteger bigModulus = new BigInteger(1, modulusB);
             final PublicKey publicKey = KeyFactory.getInstance("RSA")
@@ -203,10 +188,9 @@ public class JsonWebToken {
               return true;
             }
           }
-          for (final String certBase64 : key.getValue("x5c", JsonList.EMPTY).<String> iterable()) {
-
-            final byte[] cert = Base64.getDecoder().decode(certBase64);
-
+          for (final String certBase64 : key.<String> getList("x5c")) {
+            final byte[] cert = Base64.getDecoder()
+              .decode(certBase64);
             final CertificateFactory factory = CertificateFactory.getInstance("X.509");
             final X509Certificate x509 = (X509Certificate)factory
               .generateCertificate(new ByteArrayInputStream(cert));
@@ -218,16 +202,50 @@ public class JsonWebToken {
           return false;
         }
       }
+      return false;
+    } catch (final Exception e) {
+      return false;
+    }
+  }
+
+  public boolean isValid(final Iterable<String> issuers) {
+    for (final String issuer : issuers) {
+      if (isValid(issuer)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  public boolean isValid(final String issuer) {
+    try {
+      final String iss = getIssuer();
+      if (!issuer.equals(iss)
+        || !this.header.equalValue("typ", "JWT") && this.header.hasValue("typ")
+        || !this.header.equalValue("alg", "RS256")) {
+        return false;
+      }
+      return isValid();
     } catch (final Exception e) {
       return false;
     }
 
-    return false;
+  }
+
+  @Override
+  public JsonObject toJson() {
+    return JsonObject.hash()
+      .addValue("header", this.header)
+      .addValue("payload", this.payload);
   }
 
   @Override
   public String toString() {
     return this.header + "\n" + this.payload;
+  }
+
+  public String toStringDump() {
+    return this.headerText + "\n" + this.payloadText;
   }
 
   private boolean verifySignature(final String tokenToSign, final PublicKey publicKey)

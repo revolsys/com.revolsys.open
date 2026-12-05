@@ -7,10 +7,10 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.ListIterator;
 
-import org.jeometry.common.data.type.DataType;
-
 import com.revolsys.collection.iterator.MultiIterator;
+import com.revolsys.collection.list.ListEx;
 import com.revolsys.collection.list.Lists;
+import com.revolsys.data.type.DataType;
 import com.revolsys.geometry.model.End;
 import com.revolsys.util.Emptyable;
 import com.revolsys.util.Property;
@@ -40,6 +40,14 @@ public class RangeSet extends AbstractSet<Object>
     final RangeSet range = new RangeSet();
     range.addRange(from, to);
     return range;
+  }
+
+  public static RangeSet newRangeSet(final Object rangeSpec) {
+    if (rangeSpec == null) {
+      return new RangeSet();
+    } else {
+      return newRangeSet(rangeSpec.toString());
+    }
   }
 
   public static RangeSet newRangeSet(final String rangeSpec) {
@@ -274,7 +282,8 @@ public class RangeSet extends AbstractSet<Object>
       } else if (from2 instanceof Integer) {
         return 1;
       } else {
-        return from1.toString().compareTo(from2.toString());
+        return from1.toString()
+          .compareTo(from2.toString());
       }
     }
   }
@@ -500,7 +509,7 @@ public class RangeSet extends AbstractSet<Object>
     return this.size;
   }
 
-  public List<Object> toList() {
+  public ListEx<Object> toList() {
     return Lists.toArray(this);
   }
 

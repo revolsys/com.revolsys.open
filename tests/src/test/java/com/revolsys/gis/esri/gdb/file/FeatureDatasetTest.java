@@ -2,14 +2,14 @@ package com.revolsys.gis.esri.gdb.file;
 
 import java.io.File;
 
-import org.jeometry.common.data.identifier.Identifier;
-import org.jeometry.common.data.type.DataTypes;
-import org.jeometry.common.io.PathName;
 import org.junit.Assert;
 import org.junit.Test;
 
+import com.revolsys.data.identifier.Identifier;
+import com.revolsys.data.type.DataTypes;
 import com.revolsys.geometry.model.GeometryDataTypes;
 import com.revolsys.geometry.model.GeometryFactory;
+import com.revolsys.io.PathName;
 import com.revolsys.record.Record;
 import com.revolsys.record.schema.RecordDefinition;
 import com.revolsys.record.schema.RecordDefinitionImpl;
@@ -46,9 +46,9 @@ public class FeatureDatasetTest {
       object.setValue("name", "Paul Austin");
       object.setGeometryValue(geometryFactory.point(-122, 150));
       recordStore.insertRecord(object);
-      for (final Record object2 : recordStore.getRecords(typePath)) {
+      recordStore.newQuery(typePath).forEachRecord(object2 -> {
         System.out.println(object2);
-      }
+      });
       recordStore.close();
 
       recordStore = FileGdbRecordStoreFactory.newRecordStore(new File(datasetName));

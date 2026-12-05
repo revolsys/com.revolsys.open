@@ -6,9 +6,9 @@ import java.util.LinkedList;
 import java.util.NoSuchElementException;
 import java.util.Queue;
 
-import com.revolsys.io.BaseCloseable;
 import com.revolsys.io.channels.DataReader;
 import com.revolsys.spring.resource.Resource;
+import com.revolsys.util.BaseCloseable;
 
 public class TiffDirectoryIterator
   implements BaseCloseable, Iterator<TiffDirectory>, Iterable<TiffDirectory> {
@@ -54,10 +54,7 @@ public class TiffDirectoryIterator
       throw new IllegalStateException("Not a valid TIFF file");
     }
     if (this.bigTiff) {
-      if (in.getShort() != 8) {
-        throw new IllegalStateException("Not a valid TIFF file");
-      }
-      if (in.getShort() != 0) {
+      if (in.getShort() != 8 || in.getShort() != 0) {
         throw new IllegalStateException("Not a valid TIFF file");
       }
       this.directoryOffset = in.getLong();

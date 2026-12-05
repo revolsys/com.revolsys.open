@@ -20,20 +20,20 @@ import org.gdal.ogr.Layer;
 import org.gdal.ogr.ogr;
 import org.gdal.ogr.ogrConstants;
 import org.gdal.osr.SpatialReference;
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.data.type.DataTypes;
-import org.jeometry.common.date.Dates;
-import org.jeometry.common.exception.Exceptions;
-import org.jeometry.common.io.PathName;
-import org.jeometry.common.logging.Logs;
-import org.jeometry.common.number.Doubles;
 
+import com.revolsys.data.type.DataType;
+import com.revolsys.data.type.DataTypes;
+import com.revolsys.date.Dates;
+import com.revolsys.exception.Exceptions;
 import com.revolsys.gdal.Gdal;
 import com.revolsys.geometry.model.BoundingBox;
 import com.revolsys.geometry.model.GeometryDataTypes;
 import com.revolsys.geometry.model.GeometryFactory;
 import com.revolsys.io.FileUtil;
-import com.revolsys.record.io.RecordIterator;
+import com.revolsys.io.PathName;
+import com.revolsys.logging.Logs;
+import com.revolsys.number.Doubles;
+import com.revolsys.record.io.RecordReader;
 import com.revolsys.record.io.RecordWriter;
 import com.revolsys.record.query.AbstractMultiCondition;
 import com.revolsys.record.query.BinaryCondition;
@@ -45,9 +45,12 @@ import com.revolsys.record.query.LeftUnaryCondition;
 import com.revolsys.record.query.Like;
 import com.revolsys.record.query.OrderBy;
 import com.revolsys.record.query.Query;
+import com.revolsys.record.query.QueryStatement;
 import com.revolsys.record.query.QueryValue;
 import com.revolsys.record.query.RightUnaryCondition;
+import com.revolsys.record.query.SqlAppendable;
 import com.revolsys.record.query.SqlCondition;
+import com.revolsys.record.query.StringBuilderSqlAppendable;
 import com.revolsys.record.query.Value;
 import com.revolsys.record.query.functions.EnvelopeIntersects;
 import com.revolsys.record.query.functions.WithinDistance;
@@ -90,7 +93,7 @@ public class OgrRecordStore extends AbstractRecordStore {
   }
 
   @Override
-  public void appendQueryValue(final Query query, final Appendable sql,
+  public void appendQueryValue(final QueryStatement statement, final SqlAppendable sql,
     final QueryValue condition) {
     try {
       if (condition instanceof Like || condition instanceof ILike) {
@@ -98,7 +101,7 @@ public class OgrRecordStore extends AbstractRecordStore {
         final QueryValue left = like.getLeft();
         final QueryValue right = like.getRight();
         sql.append("UPPER(");
-        appendQueryValue(query, sql, left);
+        appendQueryValue(statement, sql, left);
         sql.append(") LIKE ");
         if (right instanceof Value) {
           final Value valueCondition = (Value)right;
@@ -110,7 +113,7 @@ public class OgrRecordStore extends AbstractRecordStore {
           }
           sql.append("'");
         } else {
-          appendQueryValue(query, sql, right);
+          appendQueryValue(statement, sql, right);
         }
       } else if (condition instanceof LeftUnaryCondition) {
         final LeftUnaryCondition unaryCondition = (LeftUnaryCondition)condition;
@@ -118,12 +121,12 @@ public class OgrRecordStore extends AbstractRecordStore {
         final QueryValue right = unaryCondition.getValue();
         sql.append(operator);
         sql.append(" ");
-        appendQueryValue(query, sql, right);
+        appendQueryValue(statement, sql, right);
       } else if (condition instanceof RightUnaryCondition) {
         final RightUnaryCondition unaryCondition = (RightUnaryCondition)condition;
         final QueryValue left = unaryCondition.getValue();
         final String operator = unaryCondition.getOperator();
-        appendQueryValue(query, sql, left);
+        appendQueryValue(statement, sql, left);
         sql.append(" ");
         sql.append(operator);
       } else if (condition instanceof BinaryCondition) {
@@ -131,11 +134,11 @@ public class OgrRecordStore extends AbstractRecordStore {
         final QueryValue left = binaryCondition.getLeft();
         final String operator = binaryCondition.getOperator();
         final QueryValue right = binaryCondition.getRight();
-        appendQueryValue(query, sql, left);
+        appendQueryValue(statement, sql, left);
         sql.append(" ");
         sql.append(operator);
         sql.append(" ");
-        appendQueryValue(query, sql, right);
+        appendQueryValue(statement, sql, right);
       } else if (condition instanceof AbstractMultiCondition) {
         final AbstractMultiCondition multipleCondition = (AbstractMultiCondition)condition;
         sql.append("(");
@@ -149,7 +152,7 @@ public class OgrRecordStore extends AbstractRecordStore {
             sql.append(operator);
             sql.append(" ");
           }
-          appendQueryValue(query, sql, subCondition);
+          appendQueryValue(statement, sql, subCondition);
         }
         sql.append(")");
       } else if (condition instanceof Value) {
@@ -210,9 +213,9 @@ public class OgrRecordStore extends AbstractRecordStore {
           sql.append("1 = 0");
         } else {
           sql.append("Intersects(");
-          appendQueryValue(query, sql, boundingBox1Value);
+          appendQueryValue(statement, sql, boundingBox1Value);
           sql.append(",");
-          appendQueryValue(query, sql, boundingBox2Value);
+          appendQueryValue(statement, sql, boundingBox2Value);
           sql.append(")");
         }
       } else if (condition instanceof WithinDistance) {
@@ -224,22 +227,22 @@ public class OgrRecordStore extends AbstractRecordStore {
           sql.append("1 = 0");
         } else {
           sql.append("Distance(");
-          appendQueryValue(query, sql, geometry1Value);
+          appendQueryValue(statement, sql, geometry1Value);
           sql.append(", ");
-          appendQueryValue(query, sql, geometry2Value);
+          appendQueryValue(statement, sql, geometry2Value);
           sql.append(") <= ");
-          appendQueryValue(query, sql, distanceValue);
+          appendQueryValue(statement, sql, distanceValue);
           sql.append(")");
         }
       } else {
-        condition.appendDefaultSql(query, this, sql);
+        condition.appendDefaultSql(statement, this, sql);
       }
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
-  private void appendValue(final Appendable sql, final Object value) throws IOException {
+  private void appendValue(final SqlAppendable sql, final Object value) throws IOException {
     if (value == null) {
       sql.append("''");
     } else if (value instanceof Number) {
@@ -390,9 +393,9 @@ public class OgrRecordStore extends AbstractRecordStore {
       } else {
         typePath = recordDefinition.getPathName();
       }
-      final StringBuilder whereClause = getWhereClause(query);
+      final StringBuilderSqlAppendable whereClause = getWhereClause(query);
 
-      final StringBuilder sql = new StringBuilder();
+      final StringBuilderSqlAppendable sql = SqlAppendable.stringBuilder();
       sql.append("SELECT COUNT(*) FROM ");
       final String layerName = getLayerName(typePath.toString());
       sql.append(layerName);
@@ -402,7 +405,7 @@ public class OgrRecordStore extends AbstractRecordStore {
       }
       final DataSource dataSource = getDataSource();
       if (dataSource != null) {
-        final Layer result = dataSource.ExecuteSQL(sql.toString());
+        final Layer result = dataSource.ExecuteSQL(sql.toSqlString());
         if (result != null) {
 
           addLayerToClose(result);
@@ -440,21 +443,40 @@ public class OgrRecordStore extends AbstractRecordStore {
   }
 
   @Override
+  public RecordReader getRecords(final Query query) {
+    PathName typePath = query.getTablePath();
+    RecordDefinition recordDefinition = query.getRecordDefinition();
+    if (recordDefinition == null) {
+      typePath = query.getTablePath();
+      recordDefinition = getRecordDefinition(typePath);
+      if (recordDefinition == null) {
+        throw new IllegalArgumentException("Type name does not exist " + typePath);
+      } else {
+        query.setRecordDefinition(recordDefinition);
+      }
+    } else {
+      typePath = recordDefinition.getPathName();
+    }
+
+    return new OgrQueryIterator(this, query);
+  }
+
+  @Override
   public String getRecordStoreType() {
     return this.driverName;
   }
 
   protected String getSql(final Query query) {
+    final StringBuilderSqlAppendable sql = SqlAppendable.stringBuilder();
     final RecordDefinition recordDefinition = query.getRecordDefinition();
     final String typePath = recordDefinition.getPath();
     final List<OrderBy> orderBy = query.getOrderBy();
-    final StringBuilder sql = new StringBuilder();
     sql.append("SELECT ");
     query.appendSelect(sql);
     sql.append(" FROM ");
     final String layerName = getLayerName(typePath);
     sql.append(layerName);
-    final StringBuilder whereClause = getWhereClause(query);
+    final StringBuilderSqlAppendable whereClause = getWhereClause(query);
     if (whereClause.length() > 0) {
       sql.append(" WHERE ");
       sql.append(whereClause);
@@ -474,11 +496,11 @@ public class OgrRecordStore extends AbstractRecordStore {
         sql.append(" DESC");
       }
     }
-    return sql.toString();
+    return sql.toSqlString();
   }
 
-  protected StringBuilder getWhereClause(final Query query) {
-    final StringBuilder whereClause = new StringBuilder();
+  protected StringBuilderSqlAppendable getWhereClause(final Query query) {
+    final StringBuilderSqlAppendable whereClause = SqlAppendable.stringBuilder();
     final Condition whereCondition = query.getWhereCondition();
     if (!whereCondition.isEmpty()) {
       appendQueryValue(query, whereClause, whereCondition);
@@ -498,25 +520,6 @@ public class OgrRecordStore extends AbstractRecordStore {
     return dataSource;
   }
 
-  @Override
-  public RecordIterator newIterator(final Query query, final Map<String, Object> properties) {
-    PathName typePath = query.getTablePath();
-    RecordDefinition recordDefinition = query.getRecordDefinition();
-    if (recordDefinition == null) {
-      typePath = query.getTablePath();
-      recordDefinition = getRecordDefinition(typePath);
-      if (recordDefinition == null) {
-        throw new IllegalArgumentException("Type name does not exist " + typePath);
-      } else {
-        query.setRecordDefinition(recordDefinition);
-      }
-    } else {
-      typePath = recordDefinition.getPathName();
-    }
-
-    return new OgrQueryIterator(this, query);
-  }
-
   private RecordDefinition newLayerRecordDefinition(final DataSource dataSource,
     final RecordDefinition sourceRecordDefinition) {
     final PathName typePath = sourceRecordDefinition.getPathName();
@@ -533,7 +536,7 @@ public class OgrRecordStore extends AbstractRecordStore {
     } else {
       layer = dataSource.CreateLayer(name);
     }
-    if (dataSource.TestCapability(ogrConstants.ODsCCreateLayer) == false) {
+    if (!dataSource.TestCapability(ogrConstants.ODsCCreateLayer)) {
       System.err.println("CreateLayer not supported by driver.");
     }
     return OgrRecordDefinition.newRecordDefinition(this, schema, layer);

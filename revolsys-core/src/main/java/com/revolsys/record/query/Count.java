@@ -1,15 +1,15 @@
 package com.revolsys.record.query;
 
-import java.io.IOException;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-
-import org.jeometry.common.exception.Exceptions;
 
 import com.revolsys.record.schema.RecordDefinition;
 import com.revolsys.record.schema.RecordStore;
 
 public class Count extends AbstractUnaryQueryValue {
+
+  public static final Count STAR = new Count("*");
+
   public static Count count(final Query query, final String columnName) {
     final TableReference table = query.getTable();
     return count(table, columnName);
@@ -40,18 +40,14 @@ public class Count extends AbstractUnaryQueryValue {
   }
 
   @Override
-  public void appendDefaultSql(final Query query, final RecordStore recordStore,
-    final Appendable buffer) {
-    try {
-      buffer.append("count(");
-      if (this.distinct) {
-        buffer.append("distinct ");
-      }
-      super.appendDefaultSql(query, recordStore, buffer);
-      buffer.append(")");
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+  public void appendDefaultSql(final QueryStatement statement, final RecordStore recordStore,
+    final SqlAppendable buffer) {
+    buffer.append("count(");
+    if (this.distinct) {
+      buffer.append("distinct ");
     }
+    super.appendDefaultSql(statement, recordStore, buffer);
+    buffer.append(")");
   }
 
   @Override
@@ -67,7 +63,7 @@ public class Count extends AbstractUnaryQueryValue {
 
   @Override
   public Object getValueFromResultSet(final RecordDefinition recordDefinition,
-    final ResultSet resultSet, final ColumnIndexes indexes, final boolean internStrings)
+    int fieldIndex, final ResultSet resultSet, final ColumnIndexes indexes, final boolean internStrings)
     throws SQLException {
     final long value = resultSet.getLong(indexes.incrementAndGet());
     if (resultSet.wasNull()) {

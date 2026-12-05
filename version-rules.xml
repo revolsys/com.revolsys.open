@@ -8,24 +8,39 @@
 	<ignoreVersions>
 		<ignoreVersion type="regex">.*-alpha.*</ignoreVersion>
     <ignoreVersion type="regex">.*Alpha.*</ignoreVersion>
-		<ignoreVersion type="regex">.*-beta.*</ignoreVersion>
+    <ignoreVersion type="regex">.*-beta.*</ignoreVersion>
+    <ignoreVersion type="regex">.*Beta.*</ignoreVersion>
     <ignoreVersion type="regex">.*-MTEC.*</ignoreVersion>
     <ignoreVersion type="regex">.*-rc.*</ignoreVersion>
     <ignoreVersion type="regex">.*-RC.*</ignoreVersion>
     <ignoreVersion type="regex">.*-preview.*</ignoreVersion>
 	  <ignoreVersion type="regex">.*-b.*</ignoreVersion>
-  </ignoreVersions>
+    <ignoreVersion type="regex">.*-M.*</ignoreVersion>
+   </ignoreVersions>
 	<rules>
-		<rule groupId="org.jeometry" comparisonMethod="maven">
-			<ignoreVersions>
-				<ignoreVersion type="regex">.*</ignoreVersion>
-			</ignoreVersions>
-		</rule>
-		<rule groupId="org.apache.maven.plugins" comparisonMethod="maven">
-			<ignoreVersions>
-				<ignoreVersion type="regex">.*-M.*</ignoreVersion>
-			</ignoreVersions>
-		</rule>
+    <!-- Revolsys Specific -->
+    <rule groupId="org.apache.maven.plugins" comparisonMethod="maven">
+      <ignoreVersions>
+        <ignoreVersion type="regex">.*-M.*</ignoreVersion>
+      </ignoreVersions>
+    </rule>
+    <rule groupId="javax.xml.bind" comparisonMethod="maven">
+      <ignoreVersions>
+        <ignoreVersion type="regex">.*-b\d+.\d+</ignoreVersion>
+      </ignoreVersions>
+    </rule>
+    <rule groupId="javax.measure" comparisonMethod="maven">
+      <ignoreVersions>
+        <ignoreVersion type="regex">.*-EDR</ignoreVersion>
+        <ignoreVersion type="regex">.*-PRD</ignoreVersion>
+      </ignoreVersions>
+    </rule>
+    <rule groupId="tech.uom.lib" comparisonMethod="maven">
+      <ignoreVersions>
+        <ignoreVersion type="regex">.*-EDR</ignoreVersion>
+        <ignoreVersion type="regex">.*-PRD</ignoreVersion>
+      </ignoreVersions>
+    </rule> 
 		<rule groupId="com.revolsys.open" comparisonMethod="maven">
 			<ignoreVersions>
 				<ignoreVersion type="regex">.*</ignoreVersion>
@@ -36,24 +51,9 @@
 				<ignoreVersion type="regex">.*.jre.*</ignoreVersion>
 			</ignoreVersions>
 		</rule>
-		<rule groupId="javax.xml.bind" comparisonMethod="maven">
-			<ignoreVersions>
-				<ignoreVersion type="regex">.*-b\d+.\d+</ignoreVersion>
-			</ignoreVersions>
-		</rule>
-    <rule groupId="javax.measure" comparisonMethod="maven">
-      <ignoreVersions>
-        <ignoreVersion type="regex">.*-EDR</ignoreVersion>
-      </ignoreVersions>
-    </rule>
     <rule groupId="commons-beanutils" comparisonMethod="maven">
       <ignoreVersions>
         <ignoreVersion type="regex">\d{8}(\.\d{6})?</ignoreVersion>
-      </ignoreVersions>
-    </rule>
-    <rule groupId="commons-cli" comparisonMethod="maven">
-      <ignoreVersions>
-        <ignoreVersion type="regex">\d{8}\.\d{6}</ignoreVersion>
       </ignoreVersions>
     </rule>
     <rule groupId="commons-io" comparisonMethod="maven">
@@ -61,5 +61,5 @@
         <ignoreVersion type="regex">\d{8}\.\d{6}</ignoreVersion>
       </ignoreVersions>
     </rule>
-	</rules>
+ 	</rules>
 </ruleset>

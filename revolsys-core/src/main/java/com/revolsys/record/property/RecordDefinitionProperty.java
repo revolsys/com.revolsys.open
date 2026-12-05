@@ -10,5 +10,5 @@ public interface RecordDefinitionProperty extends Cloneable {
 
   RecordDefinition getRecordDefinition();
 
-  RecordDefinitionProperty setRecordDefinition(RecordDefinition recordDefinition);
+  void setRecordDefinition(RecordDefinition recordDefinition);
 }

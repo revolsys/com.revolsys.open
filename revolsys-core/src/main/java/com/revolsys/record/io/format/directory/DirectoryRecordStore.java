@@ -11,14 +11,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
-import org.jeometry.common.io.PathName;
-
 import com.revolsys.io.FileUtil;
+import com.revolsys.io.PathName;
 import com.revolsys.io.PathUtil;
 import com.revolsys.io.filter.ExtensionFilenameFilter;
 import com.revolsys.properties.ObjectWithProperties;
 import com.revolsys.record.Record;
-import com.revolsys.record.io.RecordIterator;
 import com.revolsys.record.io.RecordReader;
 import com.revolsys.record.io.RecordWriter;
 import com.revolsys.record.query.Query;
@@ -32,6 +30,7 @@ import com.revolsys.record.schema.RecordStoreSchema;
 import com.revolsys.record.schema.RecordStoreSchemaElement;
 import com.revolsys.spring.resource.PathResource;
 import com.revolsys.spring.resource.Resource;
+import com.revolsys.util.BaseCloseable;
 
 public class DirectoryRecordStore extends AbstractRecordStore {
 
@@ -79,7 +78,7 @@ public class DirectoryRecordStore extends AbstractRecordStore {
     synchronized (this.writers) {
       writer = this.writers.remove(typeName);
     }
-    FileUtil.closeSilent(writer);
+    BaseCloseable.closeSilent(writer);
   }
 
   @Override
@@ -133,7 +132,7 @@ public class DirectoryRecordStore extends AbstractRecordStore {
   }
 
   @Override
-  public RecordReader getRecords(final PathName path) {
+  public RecordReader getRecordReader(final PathName path) {
     final RecordDefinition recordDefinition = getRecordDefinition(path);
     final Resource resource = getResource(path.toString(), recordDefinition);
     final RecordReader reader = RecordReader.newRecordReader(resource);
@@ -145,6 +144,14 @@ public class DirectoryRecordStore extends AbstractRecordStore {
       reader.setProperty("typePath", typePath);
       return reader;
     }
+  }
+
+  @Override
+  public RecordReader getRecords(final Query query) {
+    final PathName path = query.getTablePath();
+    final RecordReader reader = getRecordReader(path);
+    reader.setProperties(getProperties());
+    return new RecordReaderQueryIterator(reader, query);
   }
 
   @Override
@@ -205,13 +212,14 @@ public class DirectoryRecordStore extends AbstractRecordStore {
   }
 
   @Override
-  public synchronized void insertRecord(final Record record) {
+  public synchronized Record insertRecord(final Record record) {
     final RecordDefinition recordDefinition = record.getRecordDefinition();
     final RecordWriter writer = getWriter(recordDefinition);
     synchronized (writer) {
       writer.write(record);
     }
     addStatistic("Insert", record);
+    return record;
   }
 
   protected RecordDefinition loadRecordDefinition(final RecordStoreSchema schema,
@@ -228,14 +236,6 @@ public class DirectoryRecordStore extends AbstractRecordStore {
       }
       return recordDefinition;
     }
-  }
-
-  @Override
-  public RecordIterator newIterator(final Query query, final Map<String, Object> properties) {
-    final PathName path = query.getTablePath();
-    final RecordReader reader = getRecords(path);
-    reader.setProperties(properties);
-    return new RecordReaderQueryIterator(reader, query);
   }
 
   @Override

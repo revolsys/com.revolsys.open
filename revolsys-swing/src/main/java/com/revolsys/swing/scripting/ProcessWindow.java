@@ -25,14 +25,15 @@ import javax.swing.text.StyleConstants;
 import javax.swing.text.StyledDocument;
 
 import org.jdesktop.swingx.plaf.basic.core.BasicTransferable;
-import org.jeometry.common.exception.Exceptions;
-import org.jeometry.common.logging.Logs;
 
+import com.revolsys.exception.Exceptions;
+import com.revolsys.logging.Logs;
 import com.revolsys.swing.SwingUtil;
 import com.revolsys.swing.action.RunnableAction;
 import com.revolsys.swing.component.BasePanel;
 import com.revolsys.swing.dnd.ClipboardUtil;
 import com.revolsys.swing.parallel.Invoke;
+import com.revolsys.util.concurrent.Concurrent;
 
 public class ProcessWindow extends JFrame {
 
@@ -89,10 +90,10 @@ public class ProcessWindow extends JFrame {
       }
     }));
 
-    this.stopProcessButton = RunnableAction.newButton("Stop Process", () -> this.stopProcess());
+    this.stopProcessButton = RunnableAction.newButton("Stop Process", this::stopProcess);
     buttons.add(this.stopProcessButton);
 
-    this.closeButton = RunnableAction.newButton("Close", () -> this.setVisible(false));
+    this.closeButton = RunnableAction.newButton("Close", () -> setVisible(false));
     this.closeButton.setEnabled(false);
     buttons.add(this.closeButton);
 
@@ -131,37 +132,36 @@ public class ProcessWindow extends JFrame {
     StyleConstants.setFontFamily(style, "MonoSpaced");
     StyleConstants.setFontSize(style, 12);
     StyleConstants.setForeground(style, color);
-    new Thread(() -> {
-      final Object sync = new Object();
-      try {
-        while (this.process.isAlive() || in.available() > 0) {
-          try {
-            synchronized (sync) {
-              sync.wait(500);
-
+    Concurrent.virtual(this.threadPrefix + "-" + name)
+      .start(() -> {
+        try {
+          while (this.process.isAlive() || in.available() > 0) {
+            try {
+              Thread.sleep(500);
+            } catch (final InterruptedException e) {
+              throw Exceptions.toRuntimeException(e);
             }
-          } catch (final InterruptedException ie) {
+            final int byteCount = in.available();
+            if (byteCount != 0) {
+              final byte b[] = new byte[byteCount];
+              in.read(b);
+              final String input = new String(b, 0, b.length);
+              Invoke.later(() -> {
+                try {
+                  doc.insertString(doc.getLength(), input, style);
+                  textArea.setCaretPosition(textArea.getDocument()
+                    .getLength());
+                } catch (final Exception e) {
+                  textArea.setText("\nConsole reports an Internal error.");
+                  textArea.setText("The error is: " + e);
+                }
+              });
+            }
           }
-          final int byteCount = in.available();
-          if (byteCount != 0) {
-            final byte b[] = new byte[byteCount];
-            in.read(b);
-            final String input = new String(b, 0, b.length);
-            Invoke.later(() -> {
-              try {
-                doc.insertString(doc.getLength(), input, style);
-                textArea.setCaretPosition(textArea.getDocument().getLength());
-              } catch (final Exception e) {
-                textArea.setText("\nConsole reports an Internal error.");
-                textArea.setText("The error is: " + e);
-              }
-            });
-          }
+        } catch (final Exception e) {
+          return;
         }
-      } catch (final Exception e) {
-        return;
-      }
-    }, this.threadPrefix + "-" + name).start();
+      });
   }
 
   public void setProcess(final Process process) {
@@ -173,15 +173,16 @@ public class ProcessWindow extends JFrame {
     final InputStream errorStream = this.process.getErrorStream();
     newStreamThread(errorStream, "Error", Color.RED);
 
-    process.onExit().thenRun(() -> {
-      Invoke.later(() -> {
-        this.closeButton.setEnabled(true);
-        this.stopProcessButton.setEnabled(false);
-        this.statusLabel.setForeground(Color.red);
-        this.statusLabel.setText("Terminated");
-        setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+    process.onExit()
+      .thenRun(() -> {
+        Invoke.later(() -> {
+          this.closeButton.setEnabled(true);
+          this.stopProcessButton.setEnabled(false);
+          this.statusLabel.setForeground(Color.red);
+          this.statusLabel.setText("Terminated");
+          setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        });
       });
-    });
   }
 
   public Process stopProcess() {

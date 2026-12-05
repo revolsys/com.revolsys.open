@@ -8,8 +8,7 @@ import java.nio.MappedByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileChannel.MapMode;
 
-import org.jeometry.common.exception.Exceptions;
-
+import com.revolsys.exception.Exceptions;
 import com.revolsys.io.FileUtil;
 import com.revolsys.io.file.Paths;
 
@@ -32,7 +31,7 @@ public class TempFileMappedIntDataBuffer extends DataBuffer {
       this.byteBuffer = this.channel.map(MapMode.READ_WRITE, 0, size * 4);
       this.intBuffer = this.byteBuffer.asIntBuffer();
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 

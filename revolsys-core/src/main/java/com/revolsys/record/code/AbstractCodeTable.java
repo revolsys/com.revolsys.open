@@ -1,80 +1,90 @@
 package com.revolsys.record.code;
 
-import java.util.Arrays;
-import java.util.List;
-import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Consumer;
-import java.util.function.UnaryOperator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 import javax.swing.JComponent;
 
-import org.jeometry.common.data.identifier.Identifier;
-import org.jeometry.common.data.type.DataTypes;
-
-import com.revolsys.io.BaseCloseable;
+import com.revolsys.data.identifier.Identifier;
+import com.revolsys.data.type.DataTypes;
+import com.revolsys.number.Numbers;
 import com.revolsys.properties.BaseObjectWithPropertiesAndChange;
 import com.revolsys.record.schema.FieldDefinition;
+import com.revolsys.util.BaseCloseable;
 
 public abstract class AbstractCodeTable extends BaseObjectWithPropertiesAndChange
   implements BaseCloseable, CodeTable, Cloneable {
 
-  private AtomicReference<CodeTableData> data = new AtomicReference<>(new CodeTableData(this));
+  protected boolean capitalizeWords = false;
+
+  protected boolean caseSensitive = false;
+
+  private Map<Identifier, Identifier> idIdCache = new LinkedHashMap<>();
+
+  private long maxId;
 
   private String name;
 
+  protected Map<String, Identifier> stringIdMap = new HashMap<>();
+
+  protected int valueFieldLength = -1;
+
   private JComponent swingEditor;
 
-  private List<FieldDefinition> valueFieldDefinitions = Arrays
-    .asList(new FieldDefinition("value", DataTypes.STRING, true));
-
-  private boolean caseSensitive;
+  private FieldDefinition valueFieldDefinition = new FieldDefinition("value", DataTypes.STRING,
+    true);
 
   public AbstractCodeTable() {
   }
 
-  protected CodeTableEntry addEntry(final Identifier id, final Object value) {
-    return getData().addEntry(id, value);
+  protected void addIdentifier(final Identifier id) {
+    this.idIdCache.put(id, id);
+    String lowerId = id.toString();
+    this.stringIdMap.put(lowerId, id);
+    if (!this.caseSensitive) {
+      lowerId = lowerId.toLowerCase();
+    }
+    this.stringIdMap.put(lowerId, id);
   }
+
+  protected abstract int calculateValueFieldLength();
 
   @Override
   public AbstractCodeTable clone() {
     final AbstractCodeTable clone = (AbstractCodeTable)super.clone();
-    clone.data = new AtomicReference<>(getData().clone());
+    clone.idIdCache = new LinkedHashMap<>(this.idIdCache);
+    clone.stringIdMap = new LinkedHashMap<>(this.stringIdMap);
     return clone;
   }
 
   @Override
   public void close() {
-    getData().close();
+    this.idIdCache.clear();
+    this.stringIdMap.clear();
     this.swingEditor = null;
   }
 
-  protected CodeTableData getData() {
-    return this.data.get();
-  }
-
-  public CodeTableEntry getEntry(Consumer<CodeTableEntry> callback, final Object idOrValue) {
-    return getData().getEntry(idOrValue);
-  }
-
-  public Identifier getIdentidier(int index) {
-    return getData().getIdentidier(index);
-  }
-
-  @Override
-  public Identifier getIdentifier(Consumer<CodeTableEntry> callback, final Object value) {
-    final CodeTableEntry entry = getEntry(callback, value);
-    return CodeTableEntry.getIdentifier(entry);
-  }
-
-  @Override
-  public List<Identifier> getIdentifiers() {
-    return getData().getIdentifiers();
-  }
-
-  @Override
-  public String getIdFieldName() {
-    return getName();
+  protected Identifier getIdentifierInternal(final Object id) {
+    if (id != null) {
+      final Identifier cachedId = this.idIdCache.get(id);
+      if (cachedId != null) {
+        return cachedId;
+      } else {
+        String lowerId = id.toString();
+        if (this.stringIdMap.containsKey(lowerId)) {
+          return this.stringIdMap.get(lowerId);
+        } else {
+          if (!this.caseSensitive) {
+            lowerId = lowerId.toLowerCase();
+          }
+          if (this.stringIdMap.containsKey(lowerId)) {
+            return this.stringIdMap.get(lowerId);
+          }
+        }
+      }
+    }
+    return null;
   }
 
   @Override
@@ -82,8 +92,21 @@ public abstract class AbstractCodeTable extends BaseObjectWithPropertiesAndChang
     return this.name;
   }
 
-  protected long getNextId() {
-    return getData().getNextId();
+  protected synchronized long getNextId() {
+    return ++this.maxId;
+  }
+
+  protected Object getNormalizedValue(final Object value) {
+    if (value == null) {
+      return null;
+    } else if (value instanceof Number) {
+      final Number number = (Number)value;
+      return Numbers.toString(number);
+    } else if (this.caseSensitive) {
+      return value;
+    } else {
+      return value.toString().toLowerCase();
+    }
   }
 
   @Override
@@ -92,39 +115,21 @@ public abstract class AbstractCodeTable extends BaseObjectWithPropertiesAndChang
   }
 
   @Override
-  public <V> V getValue(Consumer<CodeTableEntry> callback, Identifier id) {
-    final CodeTableEntry entry = getEntry(callback, id);
-    return CodeTableEntry.getValue(entry);
-  }
-
-  @Override
   public FieldDefinition getValueFieldDefinition() {
-    return this.valueFieldDefinitions.get(0);
-  }
-
-  public List<FieldDefinition> getValueFieldDefinitions() {
-    return this.valueFieldDefinitions;
+    return this.valueFieldDefinition;
   }
 
   @Override
   public int getValueFieldLength() {
-    return getData().getValueFieldLength();
+    if (this.valueFieldLength == -1) {
+      final int length = calculateValueFieldLength();
+      this.valueFieldLength = length;
+    }
+    return this.valueFieldLength;
   }
 
-  @Override
-  public List<Object> getValues(Consumer<CodeTableEntry> callback, Identifier id) {
-    final CodeTableEntry entry = getEntry(callback, id);
-    return CodeTableEntry.getValues(entry);
-  }
-
-  public boolean hasIdentifier(final Identifier id) {
-    return getData().hasIdentifier(id);
-  }
-
-  @Override
-  public boolean hasValue(final Object value) {
-    final CodeTableEntry entry = getEntry(null, value);
-    return entry != null;
+  public boolean isCapitalizeWords() {
+    return this.capitalizeWords;
   }
 
   public boolean isCaseSensitive() {
@@ -133,19 +138,21 @@ public abstract class AbstractCodeTable extends BaseObjectWithPropertiesAndChang
 
   @Override
   public boolean isEmpty() {
-    return getData().isEmpty();
+    return this.idIdCache.isEmpty();
   }
 
-  protected boolean isFindByValue(Identifier identifier) {
-    return true;
+  @Override
+  public synchronized void refresh() {
+    this.idIdCache.clear();
+    this.stringIdMap.clear();
+  }
+
+  public void setCapitalizeWords(final boolean capitalizedWords) {
+    this.capitalizeWords = capitalizedWords;
   }
 
   public void setCaseSensitive(final boolean caseSensitive) {
     this.caseSensitive = caseSensitive;
-  }
-
-  protected void setData(CodeTableData data) {
-    this.data.set(data);
   }
 
   public void setName(final String name) {
@@ -156,18 +163,20 @@ public abstract class AbstractCodeTable extends BaseObjectWithPropertiesAndChang
     this.swingEditor = swingEditor;
   }
 
-  public AbstractCodeTable setValueFieldDefinitions(List<FieldDefinition> valueFieldDefinitions) {
-    this.valueFieldDefinitions = valueFieldDefinitions;
-    return this;
+  public void setValueFieldDefinition(final FieldDefinition valueFieldDefinition) {
+    this.valueFieldDefinition = valueFieldDefinition;
   }
 
   @Override
-  public int size() {
-    return getData().size();
+  public String toString() {
+    return this.name;
   }
 
-  protected CodeTableData updateData(UnaryOperator<CodeTableData> updateAction) {
-    return this.data.updateAndGet(updateAction);
+  protected void updateMaxId(final Number id) {
+    final long longValue = id.longValue();
+    if (longValue > this.maxId) {
+      this.maxId = longValue;
+    }
   }
 
 }

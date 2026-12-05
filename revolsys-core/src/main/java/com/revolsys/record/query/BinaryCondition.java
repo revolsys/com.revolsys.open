@@ -1,38 +1,44 @@
 package com.revolsys.record.query;
 
-import java.io.IOException;
-
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.data.type.DataTypes;
-import org.jeometry.common.exception.Exceptions;
-
+import com.revolsys.data.type.DataType;
+import com.revolsys.data.type.DataTypes;
 import com.revolsys.record.schema.RecordStore;
 
 public class BinaryCondition extends AbstractBinaryQueryValue implements Condition {
 
   private final String operator;
 
+  private String odataOperator;
+
   public BinaryCondition(final QueryValue left, final String operator, final QueryValue right) {
     super(left, right);
     this.operator = operator;
   }
 
-  public BinaryCondition(final String name, final String operator, final Object value) {
-    this(new Column(name), operator, Value.newValue(value));
+  public BinaryCondition(final QueryValue left, final String operator, final String odataOperator,
+    final QueryValue right) {
+    super(left, right);
+    this.operator = operator;
+    this.odataOperator = odataOperator;
   }
 
   @Override
-  public void appendDefaultSql(final Query query, final RecordStore recordStore,
-    final Appendable buffer) {
-    try {
-      appendLeft(buffer, query, recordStore);
-      buffer.append(" ");
-      buffer.append(this.operator);
-      buffer.append(" ");
-      appendRight(buffer, query, recordStore);
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
-    }
+  public void appendDefaultSql(final QueryStatement statement, final RecordStore recordStore,
+    final SqlAppendable buffer) {
+    appendLeft(statement, recordStore, buffer);
+    buffer.append(" ");
+    buffer.append(this.operator);
+    buffer.append(" ");
+    appendRight(statement, recordStore, buffer);
+  }
+
+  @Override
+  public void appendOData(final StringBuilder s) {
+    getLeft().appendOData(s);
+    s.append(' ');
+    s.append(this.odataOperator);
+    s.append(' ');
+    getRight().appendOData(s);
   }
 
   @Override
@@ -59,6 +65,10 @@ public class BinaryCondition extends AbstractBinaryQueryValue implements Conditi
 
   public String getOperator() {
     return this.operator;
+  }
+
+  public BinaryCondition newCondition(final QueryValue left, final QueryValue right) {
+    return new BinaryCondition(left, this.operator, right);
   }
 
   @Override

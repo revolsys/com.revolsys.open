@@ -1,69 +1,70 @@
 package com.revolsys.record.query;
 
-import java.io.IOException;
 import java.util.Arrays;
 import java.util.Collection;
 
-import org.jeometry.common.data.type.DataTypes;
-import org.jeometry.common.exception.Exceptions;
-
+import com.revolsys.collection.list.Lists;
 import com.revolsys.collection.map.MapEx;
-import com.revolsys.record.schema.FieldDefinition;
+import com.revolsys.data.type.DataTypes;
 import com.revolsys.record.schema.RecordStore;
 
 public class In extends AbstractBinaryQueryValue implements Condition {
-
-  public In(final FieldDefinition field, final Collection<? extends Object> values) {
-    this(field, new CollectionValue(field, values));
+  public static In create(final QueryValue left, final Collection<? extends Object> conditions) {
+    final var column = left.getColumn();
+    final var right = new CollectionValue(column, conditions);
+    return create(left, right);
   }
 
-  public In(final QueryValue left, final CollectionValue values) {
-    super(left, values);
-    if (left instanceof ColumnReference) {
-      final ColumnReference column = (ColumnReference)left;
-      final FieldDefinition field = column.getFieldDefinition();
-      if (field != null) {
-        values.setFieldDefinition(field);
-      }
-    }
-  }
-
-  public In(final QueryValue left, QueryValue right) {
-    super(left, right);
+  public static In create(final QueryValue left, QueryValue right) {
+    final var column = left.getColumn();
     if (right instanceof Value) {
-      right = new CollectionValue(Arrays.asList(((Value)right).getValue()));
-      setRight(right);
-    }
-    if (left instanceof ColumnReference && right instanceof CollectionValue) {
-      final ColumnReference column = (ColumnReference)left;
-      final FieldDefinition field = column.getFieldDefinition();
-      if (field != null) {
-        ((CollectionValue)right).setFieldDefinition(field);
+      right = new CollectionValue(column, Arrays.asList(((Value)right).getValue()));
+    } else {
+      if (column != null && right instanceof CollectionValue) {
+        right.setColumn(column);
       }
     }
+    return new In(left, right);
   }
 
-  public In(final String name, final Collection<? extends Object> values) {
-    this(new Column(name), new CollectionValue(values));
-  }
-
-  public In(final String name, final Object... values) {
-    this(name, Arrays.asList(values));
+  private In(final QueryValue left, final QueryValue right) {
+    super(left, right);
   }
 
   @Override
-  public void appendDefaultSql(final Query query, final RecordStore recordStore,
-    final Appendable buffer) {
-    try {
-      if (isEmpty()) {
-        buffer.append("1==0");
-      } else {
-        super.appendLeft(buffer, query, recordStore);
-        buffer.append(" IN ");
-        super.appendRight(buffer, query, recordStore);
+  public void appendDefaultSql(final QueryStatement statement, final RecordStore recordStore,
+    final SqlAppendable buffer) {
+    if (isEmpty()) {
+      buffer.append("1==0");
+    } else {
+      super.appendLeft(statement, recordStore, buffer);
+      buffer.append(" IN ");
+      final boolean collection = getRight() instanceof CollectionValue;
+      if (!collection) {
+        buffer.append('(');
       }
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      super.appendRight(statement, recordStore, buffer);
+      if (!collection) {
+        buffer.append(')');
+      }
+    }
+  }
+
+  @Override
+  public void appendOData(final StringBuilder s) {
+    if (isEmpty()) {
+      s.append("1 eq 0");
+    } else {
+      getLeft().appendOData(s);
+      s.append(" in ");
+      final boolean collection = getRight() instanceof CollectionValue;
+      if (!collection) {
+        s.append('(');
+      }
+      getRight().appendOData(s);
+      if (!collection) {
+        s.append(')');
+      }
     }
   }
 
@@ -93,16 +94,46 @@ public class In extends AbstractBinaryQueryValue implements Condition {
 
   @Override
   public boolean isEmpty() {
-    return getValues().isEmpty();
+    final QueryValue right = getRight();
+    if (right instanceof final CollectionValue collection) {
+      return collection.isEmpty();
+    } else {
+      return false;
+    }
   }
 
   @Override
   public boolean test(final MapEx record) {
     final QueryValue left = getLeft();
-    final Object value = left.getValue(record);
+    final QueryValue right = getRight();
 
-    final CollectionValue right = getValues();
-    return right.containsValue(value);
+    final var list1 = toCollection(left, record);
+    final var list2 = toCollection(right, record);
+
+    if (list1.isEmpty() || list2.isEmpty()) {
+      return false;
+    }
+    for (final Object v1 : list1) {
+      if (list2.contains(v1)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  @SuppressWarnings("unchecked")
+  private Collection<Object> toCollection(final QueryValue queryValue, final MapEx record) {
+    if (queryValue instanceof final CollectionValue collectionValue) {
+      return collectionValue.getValues();
+    }
+    final var value = queryValue.getValue(record);
+    if (value == null) {
+      return Lists.empty();
+    } else if (value instanceof final Collection collection) {
+      return collection;
+    } else {
+      return Lists.newArray(value);
+    }
   }
 
   @Override

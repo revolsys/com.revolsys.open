@@ -9,9 +9,8 @@ import java.util.NoSuchElementException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import org.jeometry.coordinatesystem.model.CoordinateSystem;
-import org.jeometry.coordinatesystem.model.systems.EpsgCoordinateSystems;
-
+import com.revolsys.geometry.coordinatesystem.model.CoordinateSystem;
+import com.revolsys.geometry.coordinatesystem.model.systems.EpsgCoordinateSystems;
 import com.revolsys.geometry.model.GeometryFactory;
 import com.revolsys.geometry.model.LineString;
 import com.revolsys.geometry.model.Point;
@@ -24,6 +23,7 @@ import com.revolsys.io.IoConstants;
 import com.revolsys.properties.BaseObjectWithProperties;
 import com.revolsys.record.Record;
 import com.revolsys.record.RecordFactory;
+import com.revolsys.util.BaseCloseable;
 
 public class MoepBinaryIterator extends BaseObjectWithProperties implements Iterator<Record> {
   private static final int COMPLEX_LINE = 3;
@@ -109,7 +109,7 @@ public class MoepBinaryIterator extends BaseObjectWithProperties implements Iter
 
   @Override
   public void close() {
-    FileUtil.closeSilent(this.in);
+    BaseCloseable.closeSilent(this.in);
   }
 
   private String getMapsheetFromFileName(final String fileName) {
@@ -234,17 +234,17 @@ public class MoepBinaryIterator extends BaseObjectWithProperties implements Iter
             record.setValue(MoepConstants.FONT_NAME, "31");
             record.setValue(MoepConstants.FONT_WEIGHT, "0");
           } else {
-            final String fontName = new String(attribute.substring(0, 3).trim());
+            final String fontName = new String(attribute.substring(0, 3).strip());
             record.setValue(MoepConstants.FONT_NAME, fontName);
             if (attribute.length() > 3) {
               final String other = new String(
-                attribute.substring(3, Math.min(attribute.length(), 5)).trim());
+                attribute.substring(3, Math.min(attribute.length(), 5)).strip());
               record.setValue(MoepConstants.FONT_WEIGHT, other);
             } else {
               record.setValue(MoepConstants.FONT_WEIGHT, "0");
             }
             if (attribute.length() > 5) {
-              final String textGroup = new String(attribute.substring(4, 9).trim());
+              final String textGroup = new String(attribute.substring(4, 9).strip());
               record.setValue(MoepConstants.TEXT_GROUP, textGroup);
             }
           }
@@ -384,7 +384,7 @@ public class MoepBinaryIterator extends BaseObjectWithProperties implements Iter
   private String readString(final int length) throws IOException {
     final int read = this.in.read(this.buffer, 0, length);
     if (read > -1) {
-      return new String(this.buffer, 0, read).trim();
+      return new String(this.buffer, 0, read).strip();
     } else {
       return null;
     }

@@ -1,9 +1,12 @@
 package com.revolsys.record.query;
 
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
@@ -13,16 +16,24 @@ import java.util.Map.Entry;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
-import org.jeometry.common.io.PathName;
-import org.springframework.transaction.PlatformTransactionManager;
-
+import com.revolsys.collection.Collector;
+import com.revolsys.collection.iterator.Reader;
+import com.revolsys.collection.json.JsonObject;
+import com.revolsys.collection.list.ListEx;
+import com.revolsys.collection.list.Lists;
 import com.revolsys.collection.map.MapEx;
+import com.revolsys.collection.value.Single;
+import com.revolsys.data.type.DataType;
+import com.revolsys.function.Lambdaable;
 import com.revolsys.geometry.model.BoundingBox;
-import com.revolsys.io.BaseCloseable;
-import com.revolsys.jdbc.JdbcUtils;
+import com.revolsys.io.PathName;
+import com.revolsys.jdbc.field.JdbcFieldDefinition;
+import com.revolsys.jdbc.field.JdbcFieldDefinitions;
+import com.revolsys.logging.Logs;
 import com.revolsys.predicate.Predicates;
 import com.revolsys.properties.BaseObjectWithProperties;
 import com.revolsys.record.ArrayChangeTrackRecord;
@@ -32,26 +43,21 @@ import com.revolsys.record.RecordFactory;
 import com.revolsys.record.Records;
 import com.revolsys.record.io.RecordReader;
 import com.revolsys.record.io.RecordWriter;
-import com.revolsys.record.io.format.json.Json;
+import com.revolsys.record.query.functions.Exists;
 import com.revolsys.record.query.functions.F;
 import com.revolsys.record.schema.FieldDefinition;
 import com.revolsys.record.schema.LockMode;
 import com.revolsys.record.schema.RecordDefinition;
 import com.revolsys.record.schema.RecordDefinitionProxy;
 import com.revolsys.record.schema.RecordStore;
-import com.revolsys.transaction.Transaction;
-import com.revolsys.transaction.TransactionOptions;
 import com.revolsys.transaction.Transactionable;
 import com.revolsys.util.Cancellable;
 import com.revolsys.util.CancellableProxy;
 import com.revolsys.util.Property;
 import com.revolsys.util.count.LabelCounters;
 
-import reactor.core.publisher.Flux;
-
-public class Query extends BaseObjectWithProperties
-  implements Cloneable, CancellableProxy, Transactionable {
-
+public class Query extends BaseObjectWithProperties implements Cloneable, CancellableProxy,
+  Transactionable, QueryValue, TableReferenceProxy, Lambdaable<Query>, From, QueryStatement {
   private static void addFilter(final Query query, final RecordDefinition recordDefinition,
     final Map<String, ?> filter, final AbstractMultiCondition multipleCondition) {
     if (filter != null && !filter.isEmpty()) {
@@ -62,9 +68,8 @@ public class Query extends BaseObjectWithProperties
           final Object value = entry.getValue();
           if (value == null) {
             multipleCondition.addCondition(Q.isNull(name));
-          } else if (value instanceof Collection) {
-            final Collection<?> values = (Collection<?>)value;
-            multipleCondition.addCondition(new In(name, values));
+          } else if (value instanceof final Collection<?> values) {
+            multipleCondition.addCondition(Q.in(name, values));
           } else {
             multipleCondition.addCondition(Q.equal(name, value));
           }
@@ -72,9 +77,8 @@ public class Query extends BaseObjectWithProperties
           final Object value = entry.getValue();
           if (value == null) {
             multipleCondition.addCondition(Q.isNull(name));
-          } else if (value instanceof Collection) {
-            final Collection<?> values = (Collection<?>)value;
-            multipleCondition.addCondition(new In(fieldDefinition, values));
+          } else if (value instanceof final Collection<?> values) {
+            multipleCondition.addCondition(Q.in(fieldDefinition, values));
           } else {
             multipleCondition.addCondition(Q.equal(fieldDefinition, value));
           }
@@ -95,7 +99,7 @@ public class Query extends BaseObjectWithProperties
     final RecordDefinition recordDefinition = field.getRecordDefinition();
     final Query query = new Query(recordDefinition);
     final Value valueCondition = Value.newValue(field, value);
-    final BinaryCondition equal = Q.equal(field, valueCondition);
+    final var equal = Q.equal(field, valueCondition);
     query.setWhereCondition(equal);
     return query;
   }
@@ -108,7 +112,7 @@ public class Query extends BaseObjectWithProperties
     } else {
       final Query query = Query.newQuery(recordDefinition);
       final Value valueCondition = Value.newValue(fieldDefinition, value);
-      final BinaryCondition equal = Q.equal(name, valueCondition);
+      final var equal = Q.equal(name, valueCondition);
       query.setWhereCondition(equal);
       return query;
     }
@@ -167,11 +171,15 @@ public class Query extends BaseObjectWithProperties
     return query;
   }
 
+  private int fetchSize = 100;
+
   private List<Join> joins = new ArrayList<>();
 
   private boolean distinct = false;
 
   private Cancellable cancellable;
+
+  private String baseFileName;
 
   private RecordFactory<Record> recordFactory;
 
@@ -199,6 +207,18 @@ public class Query extends BaseObjectWithProperties
 
   private Condition whereCondition = Condition.ALL;
 
+  private final List<WithQuery> withQueries = new ArrayList<>();
+
+  private RecordStore recordStore;
+
+  private Union union;
+
+  private Condition having = Condition.ALL;
+
+  private boolean returnCount;
+
+  private final JsonObject resultHeaders = JsonObject.hash();
+
   public Query() {
     this("/Record");
   }
@@ -211,6 +231,15 @@ public class Query extends BaseObjectWithProperties
     this(new TableReferenceImpl(typePath), whereCondition);
   }
 
+  public Query(final RecordStore recordStore) {
+    this.recordStore = recordStore;
+  }
+
+  public Query(final RecordStore recordStore, final TableReferenceProxy table) {
+    this.recordStore = recordStore;
+    this.table = table.getTableReference();
+  }
+
   public Query(final String typePath) {
     this(typePath, null);
   }
@@ -219,25 +248,27 @@ public class Query extends BaseObjectWithProperties
     this(PathName.newPathName(typePath), whereCondition);
   }
 
-  public Query(final TableReference table) {
-    this.table = table;
+  public Query(final TableReferenceProxy table) {
+    this.table = table.getTableReference();
   }
 
-  public Query(final TableReference table, final Condition whereCondition) {
-    this.table = table;
+  public Query(final TableReferenceProxy table, final Condition whereCondition) {
+    this.table = table.getTableReference();
     setWhereCondition(whereCondition);
   }
 
+  public Query accept(final Consumer<Query> action) {
+    action.accept(this);
+    return this;
+  }
+
   public Query addGroupBy(final Object groupByItem) {
-    if (groupByItem instanceof QueryValue) {
-      final QueryValue queryValue = (QueryValue)groupByItem;
+    if (groupByItem instanceof final QueryValue queryValue) {
       this.groupBy.add(queryValue);
-    } else if (groupByItem instanceof CharSequence) {
-      final CharSequence fieldName = (CharSequence)groupByItem;
+    } else if (groupByItem instanceof final CharSequence fieldName) {
       final ColumnReference column = this.table.getColumn(fieldName);
       this.groupBy.add(column);
-    } else if (groupByItem instanceof Integer) {
-      final Integer index = (Integer)groupByItem;
+    } else if (groupByItem instanceof final Integer index) {
       final ColumnIndex columnIndex = new ColumnIndex(index);
       this.groupBy.add(columnIndex);
     } else {
@@ -269,30 +300,15 @@ public class Query extends BaseObjectWithProperties
   }
 
   public Query addOrderBy(final Object field, final boolean ascending) {
-    QueryValue queryValue;
-    if (field instanceof QueryValue) {
-      queryValue = (QueryValue)field;
-    } else if (field instanceof CharSequence) {
-      final CharSequence name = (CharSequence)field;
-      try {
-        queryValue = this.table.getColumn(name);
-      } catch (final IllegalArgumentException e) {
-        queryValue = new Column(name);
-      }
-    } else if (field instanceof Integer) {
-      final Integer index = (Integer)field;
-      queryValue = new ColumnIndex(index);
-    } else {
-      throw new IllegalArgumentException("Not a field name: " + field);
-    }
-    final OrderBy order = new OrderBy(queryValue, ascending);
+    final OrderBy order = newOrderBy(field, ascending);
     return addOrderBy(order);
   }
 
   public Query addOrderBy(final OrderBy order) {
     for (final ListIterator<OrderBy> iterator = this.orderBy.listIterator(); iterator.hasNext();) {
       final OrderBy order2 = iterator.next();
-      if (order2.getField().equals(order.getField())) {
+      if (order2.getField()
+        .equals(order.getField())) {
         iterator.set(order);
         return this;
       }
@@ -302,7 +318,7 @@ public class Query extends BaseObjectWithProperties
     return this;
   }
 
-  public void addOrderBy(final StringBuilder sql, final TableReference table,
+  public void addOrderBy(final SqlAppendable sql, final TableReferenceProxy table,
     final List<OrderBy> orderBy) {
     if (!orderBy.isEmpty()) {
       sql.append(" ORDER BY ");
@@ -323,6 +339,16 @@ public class Query extends BaseObjectWithProperties
   @Deprecated
   public Query addParameter(final Object value) {
     this.parameters.add(value);
+    return this;
+  }
+
+  public Query addResultHeader(final String key, final Object value) {
+    this.resultHeaders.addNotEmpty(key, value);
+    return this;
+  }
+
+  public Query addResultHeaders(final MapEx values) {
+    this.resultHeaders.addValues(values);
     return this;
   }
 
@@ -377,6 +403,18 @@ public class Query extends BaseObjectWithProperties
     return this;
   }
 
+  public Query and(final QueryValue field,
+    final BiFunction<QueryValue, QueryValue, Condition> operator, final Object value) {
+    final Condition condition = newCondition(field, operator, value);
+    return and(condition);
+  }
+
+  public Query and(final QueryValue field,
+    final java.util.function.Function<QueryValue, Condition> operator) {
+    final var condition = operator.apply(field);
+    return and(condition);
+  }
+
   public Query and(final String fieldName,
     final BiFunction<QueryValue, QueryValue, Condition> operator, final Object value) {
     final Condition condition = newCondition(fieldName, operator, value);
@@ -406,6 +444,11 @@ public class Query extends BaseObjectWithProperties
     return and(condition);
   }
 
+  public Query and(final TableReferenceProxy table, final String columnName, final Object value) {
+    final ColumnReference column = table.getColumn(columnName);
+    return and(column, value);
+  }
+
   public Query andEqualId(final Object id) {
     final RecordDefinition recordDefinition = getRecordDefinition();
     final String idFieldName = recordDefinition.getIdFieldName();
@@ -414,6 +457,7 @@ public class Query extends BaseObjectWithProperties
 
   /**
    * Create an Or from the conditions and and it to this query;
+   *
    * @param conditions
    * @return
    */
@@ -427,7 +471,27 @@ public class Query extends BaseObjectWithProperties
     return this;
   }
 
-  public StringBuilder appendOrderByFields(final StringBuilder sql, final TableReference table,
+  @Override
+  public void appendDefaultSql(final QueryStatement statement, final RecordStore recordStore,
+    final SqlAppendable sql) {
+    appendSql(sql);
+  }
+
+  @Override
+  public void appendFrom(final QueryStatement statement, final RecordStore recordStore,
+    final SqlAppendable sql) {
+    sql.append('(');
+    appendSql(sql);
+    sql.append(')');
+  }
+
+  @Override
+  public int appendFromParameters(final int index, final PreparedStatement statement) {
+    final var parameters = Collections.<String, Object> emptyMap();
+    return appendParameters(index, parameters, statement);
+  }
+
+  public SqlAppendable appendOrderByFields(final SqlAppendable sql, final TableReferenceProxy table,
     final List<OrderBy> orderBy) {
     boolean first = true;
     for (final OrderBy order : orderBy) {
@@ -441,11 +505,51 @@ public class Query extends BaseObjectWithProperties
     return sql;
   }
 
-  public void appendSelect(final StringBuilder sql) {
+  @Override
+  public int appendParameters(int index, final Map<String, Object> parameters,
+    final PreparedStatement statement) {
+    if (!this.withQueries.isEmpty()) {
+      for (final var with : this.withQueries) {
+        index = with.appendParameters(index, parameters, statement);
+      }
+    }
+    for (final Object parameter : getParameters()) {
+      final JdbcFieldDefinition field = JdbcFieldDefinitions.newFieldDefinition(parameter);
+      try {
+        index = field.setPreparedStatementValue(statement, index, parameter);
+      } catch (final SQLException e) {
+        throw new RuntimeException("Error setting value:" + parameter, e);
+      }
+    }
+    index = appendSelectParameters(index, statement);
+    if (this.from != null) {
+      index = this.from.appendFromParameters(index, statement);
+    }
+    for (final Join join : getJoins()) {
+      index = join.appendParameters(index, parameters, statement);
+    }
+    final Condition where = getWhereCondition();
+    if (!where.isEmpty()) {
+      index = where.appendParameters(index, parameters, statement);
+    }
+    if (!this.having.isEmpty()) {
+      index = this.having.appendParameters(index, parameters, statement);
+    }
+    if (this.union != null) {
+      index = this.union.appendParameters(index, parameters, statement);
+    }
+    return index;
+  }
+
+  public void appendSelect(final SqlAppendable sql) {
     final TableReference table = this.table;
     final List<QueryValue> select = getSelect();
     if (select.isEmpty()) {
-      table.appendSelectAll(this, sql);
+      if (table == null) {
+        sql.append('*');
+      } else {
+        table.appendSelectAll(this, sql);
+      }
     } else {
       boolean first = true;
       for (final QueryValue selectItem : select) {
@@ -454,24 +558,136 @@ public class Query extends BaseObjectWithProperties
         } else {
           sql.append(", ");
         }
-        table.appendSelect(this, sql, selectItem);
+        if (table == null) {
+          selectItem.appendSelect(this, this.recordStore, sql);
+        } else {
+          table.appendSelect(this, sql, selectItem);
+        }
       }
     }
   }
 
   public int appendSelectParameters(int index, final PreparedStatement statement) {
+    final var parameters = Collections.<String, Object> emptyMap();
     for (final QueryValue select : this.selectExpressions) {
-      index = select.appendParameters(index, statement);
+      index = select.appendParameters(index, parameters, statement);
     }
     return index;
   }
 
-  public void clearOrderBy() {
-    this.orderBy.clear();
+  void appendSql(final SqlAppendable sql) {
+    appendSql(sql, this.table, this.orderBy);
   }
 
-  public void clearSelect() {
+  protected void appendSql(final SqlAppendable sql, final TableReferenceProxy table,
+    final List<OrderBy> orderBy) {
+    final var sqlStatement = getSql();
+    if (sqlStatement != null) {
+      final RecordDefinition recordDefinition = getRecordDefinition();
+      if (sqlStatement.toUpperCase()
+        .startsWith("SELECT * FROM ")) {
+        sql.append("SELECT ");
+        if (recordDefinition == null) {
+          sql.append("*");
+        } else {
+          recordDefinition.appendSelectAll(this, sql);
+        }
+        sql.append(" FROM ");
+        sql.append(sqlStatement.substring(14));
+      } else {
+        sql.append(sqlStatement);
+      }
+      if (!orderBy.isEmpty()) {
+        addOrderBy(sql, table, orderBy);
+      }
+      return;
+    }
+    From from = getFrom();
+    if (from == null && table != null) {
+      from = table.getTableReference();
+    }
+    final List<Join> joins = getJoins();
+    final LockMode lockMode = getLockMode();
+    final boolean distinct = isDistinct();
+    final List<QueryValue> groupBy = getGroupBy();
+    if (this.union != null) {
+      sql.append('(');
+    }
+    if (!this.withQueries.isEmpty()) {
+      sql.append("WITH ");
+      boolean first = true;
+      for (final WithQuery withQuery : this.withQueries) {
+        if (first) {
+          first = false;
+        } else {
+          sql.append("\n");
+        }
+        withQuery.appendSql(sql);
+      }
+      sql.append(" ");
+    }
+    sql.append("SELECT ");
+    if (distinct) {
+      sql.append("DISTINCT ");
+    }
+    appendSelect(sql);
+    if (from != null) {
+      sql.append(" FROM ");
+      appendFromWithAlias(sql, from);
+    }
+    for (final Join join : joins) {
+      appendQueryValue(sql, join);
+    }
+    appendWhere(sql, sql.isUsePlaceholders());
+
+    if (groupBy != null) {
+      boolean hasGroupBy = false;
+      for (final QueryValue groupByItem : groupBy) {
+        if (hasGroupBy) {
+          sql.append(", ");
+        } else {
+          sql.append(" GROUP BY ");
+          hasGroupBy = true;
+        }
+        table.getTableReference()
+          .appendQueryValue(this, sql, groupByItem);
+      }
+    }
+    if (!this.having.isEmpty()) {
+      sql.append(" HAVING ");
+      appendQueryValue(sql, this.having);
+    }
+
+    addOrderBy(sql, table, orderBy);
+
+    lockMode.append(sql);
+
+    if (this.union != null) {
+      sql.append(')');
+      this.union.appendSql(sql);
+    }
+  }
+
+  public void appendWhere(final SqlAppendable sql, final boolean usePlaceholders) {
+    final Condition where = getWhereCondition();
+    if (!where.isEmpty()) {
+      sql.append(" WHERE ");
+      appendQueryValue(sql, where);
+    }
+  }
+
+  public Exists asExists() {
+    return new Exists(this);
+  }
+
+  public Query clearOrderBy() {
+    this.orderBy.clear();
+    return this;
+  }
+
+  public Query clearSelect() {
     this.selectExpressions.clear();
+    return this;
   }
 
   @Override
@@ -486,51 +702,66 @@ public class Query extends BaseObjectWithProperties
     if (this.whereCondition != null) {
       clone.whereCondition = this.whereCondition.clone();
     }
-    if (!clone.getSelect().isEmpty() || clone.whereCondition != null) {
+    if (!clone.getSelect()
+      .isEmpty() || clone.whereCondition != null) {
       clone.sql = null;
     }
     return clone;
   }
 
+  @Override
   public Query clone(final TableReference oldTable, final TableReference newTable) {
     final Query clone = (Query)super.clone();
     clone.table = this.table;
     clone.selectExpressions = QueryValue.cloneQueryValues(oldTable, newTable,
       clone.selectExpressions);
-    clone.joins = QueryValue.cloneQueryValues(oldTable, newTable, this.joins);
+    clone.joins = QueryValue.cloneQueryValues(oldTable, newTable, getJoins());
     clone.parameters = new ArrayList<>(this.parameters);
     clone.orderBy = new ArrayList<>(this.orderBy);
     if (this.whereCondition != null) {
       clone.whereCondition = this.whereCondition.clone(oldTable, newTable);
     }
-    if (!clone.getSelect().isEmpty() || clone.whereCondition != null) {
+    if (!clone.getSelect()
+      .isEmpty() || clone.whereCondition != null) {
       clone.sql = null;
     }
     return clone;
   }
 
+  public <O> O collect(final Collector<Record, O> collector) {
+    final var result = collector.newResult();
+    forEachRecord(value -> collector.collect(result, value));
+    return result;
+  }
+
   public int deleteRecords() {
-    return getRecordDefinition().getRecordStore().deleteRecords(this);
+    return getRecordStore().deleteRecords(this);
   }
 
-  public <R extends Record> Flux<R> fluxForEach() {
-    return Flux.generate(() -> getRecordReader().iterator(), (iterator, sink) -> {
-      if (iterator.hasNext()) {
-        final R record = (R)iterator.next();
-        sink.next(record);
-      } else {
-        sink.complete();
+  public boolean exists() {
+    return getRecordCount() != 0;
+  }
+
+  public int fetchSize() {
+    return this.fetchSize;
+  }
+
+  public Query fetchSize(final int fetchSize) {
+    this.fetchSize = fetchSize;
+    return this;
+  }
+
+  /**
+   * Process each result record. Ensures that there is an open transaction
+   * @param action
+   */
+  public final void forEachRecord(final Consumer<? super Record> action) {
+    transactionRun(() -> {
+      try (
+        RecordReader reader = getRecordReader()) {
+        reader.forEach(action);
       }
-      return iterator;
-    }, (Consumer<? super Iterator<Record>>)(
-      final Iterator<Record> iterator) -> ((BaseCloseable)iterator).close());
-  }
-
-  public void forEachRecord(final Consumer<? super Record> action) {
-    try (
-      RecordReader reader = getRecordReader()) {
-      reader.forEach(action);
-    }
+    });
   }
 
   @SuppressWarnings("unchecked")
@@ -556,15 +787,39 @@ public class Query extends BaseObjectWithProperties
     }
   }
 
+  public String getBaseFileName() {
+    return this.baseFileName;
+  }
+
   @Override
   public Cancellable getCancellable() {
     return this.cancellable;
+  }
+
+  @Override
+  public ColumnReference getColumn() {
+    if (this.selectExpressions.size() == 1) {
+      return this.selectExpressions.get(0)
+        .getColumn();
+    }
+    return null;
+  }
+
+  @Override
+  public ColumnReference getColumn(final CharSequence name) {
+    final var tableReference = getTableReference();
+    if (tableReference == null) {
+      return new Column(name);
+    } else {
+      return tableReference.getColumn(name);
+    }
   }
 
   public From getFrom() {
     return this.from;
   }
 
+  @Override
   public FieldDefinition getGeometryField() {
     return getRecordDefinition().getGeometryField();
   }
@@ -573,7 +828,50 @@ public class Query extends BaseObjectWithProperties
     return this.groupBy;
   }
 
+  public Join getJoin(final String alias) {
+    for (final var join : getJoins()) {
+      if (DataType.equal(alias, join.getTableAlias())) {
+        return join;
+      }
+    }
+    return null;
+  }
+
+  public Join getJoin(final String alias, final Predicate<Join> joinEqual) {
+    for (final var join : getJoins()) {
+      if (DataType.equal(alias, join.getTableAlias())) {
+        if (joinEqual.test(join)) {
+          return join;
+        }
+      }
+    }
+    return null;
+  }
+
+  public Join getJoin(final String alias, final TableReferenceProxy tableProxy) {
+    if (tableProxy != null) {
+      final var table = tableProxy.getTableReference();
+      return getJoin(alias, join -> join.isFrom(table));
+    }
+    return null;
+  }
+
+  public Join getJoin(final TableReferenceProxy tableProxy, final String alias) {
+    if (tableProxy != null) {
+      final var table = tableProxy.getTableReference();
+      for (final var join : getJoins()) {
+        if (join.isFrom(table)) {
+          if (DataType.equal(alias, join.getTableAlias())) {
+            return join;
+          }
+        }
+      }
+    }
+    return null;
+  }
+
   public List<Join> getJoins() {
+    sortJoins();
     return this.joins;
   }
 
@@ -611,35 +909,63 @@ public class Query extends BaseObjectWithProperties
   }
 
   public long getRecordCount() {
-    return getRecordDefinition().getRecordStore().getRecordCount(this);
+    return getRecordStore().getRecordCount(this);
   }
 
+  @Override
   public RecordDefinition getRecordDefinition() {
-    return this.table.getRecordDefinition();
+    if (this.table == null) {
+      return null;
+    } else {
+      return this.table.getRecordDefinition();
+    }
   }
 
+  @Override
   @SuppressWarnings("unchecked")
   public <V extends Record> RecordFactory<V> getRecordFactory() {
     return (RecordFactory<V>)this.recordFactory;
   }
 
   public RecordReader getRecordReader() {
-    return getRecordDefinition().getRecordStore().getRecords(this);
+    return getRecordStore().getRecords(this);
   }
 
-  public RecordReader getRecordReader(final Transaction transaction) {
-    return getRecordDefinition().getRecordStore().getRecords(this);
+  public ListEx<Record> getRecords() {
+    final ListEx<Record> records = Lists.newArray();
+    forEachRecord(records::add);
+    return records;
   }
 
-  public List<Record> getRecords() {
-    try (
-      RecordReader records = getRecordReader()) {
-      return records.toList();
+  @SuppressWarnings("unchecked")
+  @Override
+  public <R extends RecordStore> R getRecordStore() {
+    if (this.recordStore == null) {
+      final var recordDefinition = getRecordDefinition();
+      if (recordDefinition == null) {
+        if (this.from == null) {
+          return null;
+        } else {
+          return this.from.getRecordStore();
+        }
+      } else {
+        return recordDefinition.getRecordStore();
+      }
+    } else {
+      return (R)this.recordStore;
     }
+  }
+
+  public JsonObject getResultHeaders() {
+    return this.resultHeaders;
   }
 
   public List<QueryValue> getSelect() {
     return this.selectExpressions;
+  }
+
+  public int getSelectCount() {
+    return this.selectExpressions.size();
   }
 
   @SuppressWarnings({
@@ -656,31 +982,14 @@ public class Query extends BaseObjectWithProperties
   }
 
   public String getSelectSql() {
-    String sql = getSql();
-    final List<OrderBy> orderBy = getOrderBy();
-    final TableReference table = getTable();
-    final RecordDefinition recordDefinition = getRecordDefinition();
-    if (sql == null) {
-      sql = newSelectSql(orderBy, table);
-    } else {
-      if (sql.toUpperCase().startsWith("SELECT * FROM ")) {
-        final StringBuilder newSql = new StringBuilder("SELECT ");
-        if (recordDefinition == null) {
-          newSql.append("*");
-        } else {
-          recordDefinition.appendSelectAll(this, newSql);
-        }
-        newSql.append(" FROM ");
-        newSql.append(sql.substring(14));
-        sql = newSql.toString();
-      }
-      if (!orderBy.isEmpty()) {
-        final StringBuilder builder = new StringBuilder(sql);
-        addOrderBy(builder, table, orderBy);
-        sql = builder.toString();
-      }
-    }
-    return sql;
+    return getSelectSql(true);
+  }
+
+  private String getSelectSql(final boolean usePlaceholders) {
+    final var sql = newSqlAppendable();
+    sql.setUsePlaceholders(usePlaceholders);
+    appendSql(sql, this.table, this.orderBy);
+    return sql.toSqlString();
   }
 
   public String getSql() {
@@ -696,12 +1005,29 @@ public class Query extends BaseObjectWithProperties
   }
 
   public PathName getTablePath() {
-    return this.table.getTablePath();
+    if (this.table == null) {
+      return null;
+    } else {
+      return this.table.getTablePath();
+    }
   }
 
   @Override
-  public PlatformTransactionManager getTransactionManager() {
-    return getRecordDefinition().getRecordStore().getTransactionManager();
+  public TableReference getTableReference() {
+    return getRecordDefinition();
+  }
+
+  @Override
+  public <V> V getValue(final MapEx record) {
+    return null;
+  }
+
+  @Override
+  public Object getValueFromResultSet(final RecordDefinition recordDefinition, final int fieldIndex,
+    final ResultSet resultSet, final ColumnIndexes indexes, final boolean internStrings)
+    throws SQLException {
+    return this.selectExpressions.get(0)
+      .getValueFromResultSet(recordDefinition, fieldIndex, resultSet, indexes, internStrings);
   }
 
   public String getWhere() {
@@ -722,6 +1048,34 @@ public class Query extends BaseObjectWithProperties
     return this;
   }
 
+  public boolean hasJoin(final TableReferenceProxy tableProxy, final String alias) {
+    if (tableProxy != null) {
+      final var table = tableProxy.getTableReference();
+      for (final var join : getJoins()) {
+        if (join.isFrom(table)) {
+          if (DataType.equal(alias, join.getTableAlias())) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
+  public boolean hasOrderBy() {
+    return !this.orderBy.isEmpty();
+  }
+
+  public boolean hasOrderBy(final QueryValue column) {
+    for (final OrderBy orderBy : this.orderBy) {
+      if (orderBy.getField()
+        .equals(column)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   public boolean hasOrderBy(final String fieldName) {
     for (final OrderBy order : this.orderBy) {
       if (order.isField(fieldName)) {
@@ -735,41 +1089,10 @@ public class Query extends BaseObjectWithProperties
     return !this.selectExpressions.isEmpty();
   }
 
-  public Record insertOrUpdateRecord(final InsertUpdateAction action) {
-
-    final Record record = getRecord();
-    if (record == null) {
-      final Record newRecord = action.newRecord();
-      if (newRecord == null) {
-        return null;
-      } else {
-        getRecordDefinition().getRecordStore().insertRecord(newRecord);
-        return newRecord;
-      }
-    } else {
-      action.updateRecord(record);
-      getRecordDefinition().getRecordStore().updateRecord(record);
-      return record;
-    }
-  }
-
-  public Record insertOrUpdateRecord(final Supplier<Record> newRecordSupplier,
-    final Consumer<Record> updateAction) {
-
-    final Record record = getRecord();
-    if (record == null) {
-      final Record newRecord = newRecordSupplier.get();
-      if (newRecord == null) {
-        return null;
-      } else {
-        getRecordDefinition().getRecordStore().insertRecord(newRecord);
-        return newRecord;
-      }
-    } else {
-      updateAction.accept(record);
-      getRecordDefinition().getRecordStore().updateRecord(record);
-      return record;
-    }
+  public Query having(final Consumer<WhereConditionBuilder> action) {
+    final WhereConditionBuilder builder = new WhereConditionBuilder(getTableReference());
+    this.having = builder.build(action);
+    return this;
   }
 
   public Record insertRecord(final Supplier<Record> newRecordSupplier) {
@@ -779,7 +1102,7 @@ public class Query extends BaseObjectWithProperties
       if (newRecord == null) {
         return null;
       } else {
-        getRecordDefinition().getRecordStore().insertRecord(newRecord);
+        getRecordStore().insertRecord(newRecord);
         return newRecord;
       }
     } else {
@@ -788,14 +1111,17 @@ public class Query extends BaseObjectWithProperties
   }
 
   public boolean isCustomResult() {
-    if (!getJoins().isEmpty()) {
+    if (this.from instanceof FromAlias) {
+      return true;
+    } else if (this.union != null) {
+      return true;
+    } else if (!getJoins().isEmpty()) {
       return true;
     } else if (!getGroupBy().isEmpty()) {
       return true;
     } else if (this.selectExpressions.isEmpty()) {
       return false;
-    } else if (this.selectExpressions.size() == 1
-      && this.selectExpressions.get(0) instanceof AllColumns) {
+    } else if (isSelectStar()) {
       return false;
     } else {
       return true;
@@ -806,33 +1132,60 @@ public class Query extends BaseObjectWithProperties
     return this.distinct;
   }
 
+  public boolean isReturnCount() {
+    return this.returnCount;
+  }
+
   public boolean isSelectEmpty() {
     return this.selectExpressions.isEmpty();
   }
 
+  public boolean isSelectStar() {
+    return this.selectExpressions.size() == 1
+      && this.selectExpressions.get(0) instanceof AllColumns;
+  }
+
   public Query join(final BiConsumer<Query, Join> action) {
-    return join(JoinType.INNER_JOIN, action);
+    return join(JoinType.JOIN, action);
   }
 
   public Join join(final JoinType joinType) {
-    final Join join = joinType.build();
-    this.joins.add(join);
+    final Join join = new Join(joinType);
+    addJoin(join);
     return join;
   }
 
   public Query join(final JoinType joinType, final BiConsumer<Query, Join> action) {
-    final Join join = joinType.build();
+    final Join join = join(joinType);
     action.accept(this, join);
-    this.joins.add(join);
     return this;
   }
 
-  public Join join(final TableReference table) {
-    final Join join = JoinType.JOIN.build(table);
-    this.joins.add(join);
-    return join;
+  public Query join(final JoinType joinType, final TableReferenceProxy table) {
+    join(joinType).table(table);
+    return this;
   }
 
+  public Join join(final TableReferenceProxy table) {
+    return join(JoinType.JOIN).table(table);
+  }
+
+  public Query joinComma(final From from) {
+    join(JoinType.COMMA).from(from);
+    return this;
+  }
+
+  public Query joinTable(final TableReferenceProxy table) {
+    join(JoinType.JOIN).table(table);
+    return this;
+  }
+
+  public Query joinTableComma(final TableReferenceProxy table) {
+    join(JoinType.COMMA).table(table);
+    return this;
+  }
+
+  @Override
   public Condition newCondition(final CharSequence fieldName,
     final BiFunction<QueryValue, QueryValue, Condition> operator, final Object value) {
     final ColumnReference left = this.table.getColumn(fieldName);
@@ -851,6 +1204,7 @@ public class Query extends BaseObjectWithProperties
     return condition;
   }
 
+  @Override
   public Condition newCondition(final CharSequence fieldName,
     final java.util.function.Function<QueryValue, Condition> operator) {
     final ColumnReference column = this.table.getColumn(fieldName);
@@ -858,35 +1212,39 @@ public class Query extends BaseObjectWithProperties
     return condition;
   }
 
-  public Condition newCondition(final QueryValue left,
-    final BiFunction<QueryValue, QueryValue, Condition> operator, final Object value) {
-    Condition condition;
-    if (value == null) {
-      condition = new IsNull(left);
-    } else {
-      QueryValue right;
-      if (value instanceof QueryValue) {
-        right = (QueryValue)value;
-      } else if (left instanceof ColumnReference) {
-        right = new Value((ColumnReference)left, value);
-      } else {
-        right = Value.newValue(value);
-      }
-      condition = operator.apply(left, right);
-    }
-    return condition;
-  }
-
   public String newDeleteSql() {
-    final StringBuilder sql = new StringBuilder();
+    final StringBuilderSqlAppendable sql = newSqlAppendable();
     sql.append("DELETE FROM ");
     From from = getFrom();
     if (from == null) {
       from = this.table;
     }
-    from.appendFromWithAlias(sql);
-    JdbcUtils.appendWhere(sql, this);
-    return sql.toString();
+    appendFromWithAlias(sql, from);
+    appendWhere(sql, true);
+    return sql.toSqlString();
+  }
+
+  public OrderBy newOrderBy(final Object field, final boolean ascending) {
+    QueryValue queryValue;
+    if (field instanceof QueryValue) {
+      queryValue = (QueryValue)field;
+    } else if (field instanceof final CharSequence fieldName) {
+      if (hasField(fieldName)) {
+        queryValue = getColumn(fieldName);
+      } else {
+        try {
+          queryValue = new ColumnIndex(Integer.parseInt(fieldName.toString()));
+        } catch (final NumberFormatException e) {
+          queryValue = new Column(fieldName);
+        }
+      }
+    } else if (field instanceof final Integer index) {
+      queryValue = new ColumnIndex(index);
+    } else {
+      throw new IllegalArgumentException("Not a field name: " + field);
+    }
+    final OrderBy order = new OrderBy(queryValue, ascending);
+    return order;
   }
 
   public Query newQuery(final RecordDefinition recordDefinition) {
@@ -913,46 +1271,39 @@ public class Query extends BaseObjectWithProperties
     return operator.apply(column);
   }
 
-  public String newSelectSql(final List<OrderBy> orderBy, final TableReference table) {
+  public Record newRecord() {
+    return getRecordDefinition().newRecord();
+  }
 
-    From from = getFrom();
-    if (from == null) {
-      from = table;
-    }
-    final List<Join> joins = getJoins();
-    final LockMode lockMode = getLockMode();
-    final boolean distinct = isDistinct();
-    final List<QueryValue> groupBy = getGroupBy();
-    final StringBuilder sql = new StringBuilder();
-    sql.append("SELECT ");
-    if (distinct) {
-      sql.append("DISTINCT ");
-    }
-    appendSelect(sql);
-    sql.append(" FROM ");
-    from.appendFromWithAlias(sql);
-    for (final Join join : joins) {
-      JdbcUtils.appendQueryValue(sql, this, join);
-    }
-    JdbcUtils.appendWhere(sql, this);
-
-    if (groupBy != null) {
-      boolean hasGroupBy = false;
-      for (final QueryValue groupByItem : groupBy) {
-        if (hasGroupBy) {
-          sql.append(", ");
-        } else {
-          sql.append(" GROUP BY ");
-          hasGroupBy = true;
+  public QueryValue newSelectClause(final Object select) {
+    QueryValue selectExpression;
+    if (select instanceof final QueryValue queryValue) {
+      selectExpression = queryValue;
+    } else if (select instanceof final CharSequence chars) {
+      final String name = chars.toString();
+      selectExpression = getTable().columnByPath(name);
+      if (selectExpression == null || !(selectExpression instanceof ColumnReference)) {
+        final var alias = name.substring(name.lastIndexOf('.') + 1);
+        if (selectExpression == null) {
+          selectExpression = Q.sql("NULL");
         }
-        table.appendQueryValue(this, sql, groupByItem);
+        selectExpression = selectExpression.toAlias(alias);
       }
+    } else if (select instanceof final Number number) {
+      return Value.newValue(number);
+    } else {
+      throw new IllegalArgumentException("Not a valid select expression :" + select);
     }
+    return selectExpression;
+  }
 
-    addOrderBy(sql, table, orderBy);
-
-    lockMode.append(sql);
-    return sql.toString();
+  protected StringBuilderSqlAppendable newSqlAppendable() {
+    final StringBuilderSqlAppendable sql = SqlAppendable.stringBuilder();
+    final RecordDefinition recordDefinition = getRecordDefinition();
+    if (recordDefinition != null) {
+      sql.setRecordStore(recordDefinition.getRecordStore());
+    }
+    return sql;
   }
 
   public Query or(final CharSequence fieldName,
@@ -983,8 +1334,7 @@ public class Query extends BaseObjectWithProperties
     final Condition whereCondition = getWhereCondition();
     if (whereCondition.isEmpty()) {
       setWhereCondition(condition);
-    } else if (whereCondition instanceof Or) {
-      final Or or = (Or)whereCondition;
+    } else if (whereCondition instanceof final Or or) {
       or.or(condition);
     } else {
       setWhereCondition(new Or(whereCondition, condition));
@@ -1000,13 +1350,48 @@ public class Query extends BaseObjectWithProperties
     return this;
   }
 
+  public Query orderBy(final Object field, final Consumer<OrderBy> action) {
+    final var orderBy = newOrderBy(field, true);
+    if (action != null) {
+      action.accept(orderBy);
+    }
+    addOrderBy(orderBy);
+    return this;
+  }
+
+  @SuppressWarnings("unchecked")
+  public <R extends Reader<V>, V> R reader() {
+    return (R)getRecordDefinition().getRecordStore()
+      .getRecords(this);
+  }
+
+  public Query readerConsume(final Consumer<RecordReader> action) {
+    try (
+      var reader = getRecordReader()) {
+      action.accept(reader);
+    }
+    return this;
+  }
+
+  public <O> O readerMap(final Function<RecordReader, O> action) {
+    try (
+      var reader = getRecordReader()) {
+      return action.apply(reader);
+    }
+  }
+
+  public Query recordStore(final RecordStore recordStore) {
+    this.recordStore = recordStore;
+    return this;
+  }
+
   public void removeSelect(final String name) {
     for (final Iterator<QueryValue> iterator = this.selectExpressions.iterator(); iterator
       .hasNext();) {
       final QueryValue queryValue = iterator.next();
-      if (queryValue instanceof Column) {
-        final Column column = (Column)queryValue;
-        if (column.getName().equals(name)) {
+      if (queryValue instanceof final Column column) {
+        if (column.getName()
+          .equals(name)) {
           iterator.remove();
         }
 
@@ -1024,27 +1409,7 @@ public class Query extends BaseObjectWithProperties
   }
 
   public Query select(final Object select) {
-    QueryValue selectExpression;
-    if (select instanceof QueryValue) {
-      selectExpression = (QueryValue)select;
-    } else if (select instanceof CharSequence) {
-      final String name = ((CharSequence)select).toString();
-      final int dotIndex = name.indexOf('.');
-      if (dotIndex == -1) {
-        selectExpression = this.table.getColumn(name);
-      } else {
-        final ColumnReference column = this.table.getColumn(name.substring(0, dotIndex));
-        if (column.getDataType() == Json.JSON_TYPE) {
-          final String remainder = name.substring(dotIndex + 1);
-          selectExpression = new Alias(Q.jsonRawValue(column, remainder), remainder);
-        } else {
-          selectExpression = Q.sql(name);
-        }
-      }
-
-    } else {
-      throw new IllegalArgumentException("Not a valid select expression :" + select);
-    }
+    final QueryValue selectExpression = newSelectClause(select);
     this.selectExpressions.add(selectExpression);
     return this;
   }
@@ -1057,16 +1422,28 @@ public class Query extends BaseObjectWithProperties
     return this;
   }
 
-  public Query select(final TableReference table, final String fieldName) {
+  public Query select(final QueryValue select) {
+    this.selectExpressions.add(select);
+    return this;
+  }
+
+  public Query select(final TableReferenceProxy table, final String fieldName) {
     final ColumnReference column = table.getColumn(fieldName);
     this.selectExpressions.add(column);
     return this;
   }
 
-  public Query select(final TableReference table, final String... fieldNames) {
+  public Query select(final TableReferenceProxy table, final String... fieldNames) {
     for (final String fieldName : fieldNames) {
       final ColumnReference column = table.getColumn(fieldName);
       this.selectExpressions.add(column);
+    }
+    return this;
+  }
+
+  public Query selectAdd(final Object... select) {
+    for (final Object selectItem : select) {
+      select(selectItem);
     }
     return this;
   }
@@ -1088,13 +1465,34 @@ public class Query extends BaseObjectWithProperties
     return selectAlias(column, alias);
   }
 
+  public Query selectAlias(final TableReferenceProxy table, final String fieldName,
+    final String alias) {
+    final ColumnReference column = table.getColumn(fieldName);
+    return selectAlias(column, alias);
+  }
+
+  public Query selectAll() {
+    return select(getRecordDefinition().getFieldDefinitions());
+  }
+
   public Query selectCsv(final String select) {
     if (Property.hasValue(select)) {
       for (String selectItem : select.split(",")) {
-        selectItem = selectItem.trim();
+        selectItem = selectItem.strip();
         select(selectItem);
       }
     }
+    return this;
+  }
+
+  public Query selectStar() {
+    this.selectExpressions.clear();
+    this.selectExpressions.add(new AllColumns());
+    return this;
+  }
+
+  public Query setBaseFileName(final String baseFileName) {
+    this.baseFileName = baseFileName;
     return this;
   }
 
@@ -1108,20 +1506,25 @@ public class Query extends BaseObjectWithProperties
     return this;
   }
 
-  public Query setFrom(final From from, final String alias) {
-    this.from = new FromAlias(from, alias);
+  public Query setFrom(final From from) {
+    this.from = from;
     return this;
   }
 
+  public Query setFrom(final From from, final String alias) {
+    final var fromAlias = from.toFromAlias(alias);
+    return setFrom(fromAlias);
+  }
+
   public Query setFrom(final String from) {
-    this.from = new FromSql(from);
-    return this;
+    final var fromSql = new FromSql(from);
+    return setFrom(fromSql);
   }
 
   public Query setFrom(final String from, final String alias) {
     final FromSql fromSql = new FromSql(from);
-    this.from = new FromAlias(fromSql, alias);
-    return this;
+    final var fromAlias = fromSql.toFromAlias(alias);
+    return setFrom(fromAlias);
   }
 
   public Query setGroupBy(final List<?> groupBy) {
@@ -1199,7 +1602,10 @@ public class Query extends BaseObjectWithProperties
   }
 
   public Query setRecordDefinition(final RecordDefinition recordDefinition) {
-    this.table = recordDefinition;
+    if (this.table == null) {
+      this.table = recordDefinition;
+
+    }
     if (this.whereCondition != null) {
       this.whereCondition.changeRecordDefinition(getRecordDefinition(), recordDefinition);
     }
@@ -1209,6 +1615,11 @@ public class Query extends BaseObjectWithProperties
   @SuppressWarnings("unchecked")
   public Query setRecordFactory(final RecordFactory<?> recordFactory) {
     this.recordFactory = (RecordFactory<Record>)recordFactory;
+    return this;
+  }
+
+  public Query setReturnCount(final boolean returnCount) {
+    this.returnCount = returnCount;
     return this;
   }
 
@@ -1228,7 +1639,7 @@ public class Query extends BaseObjectWithProperties
     return this;
   }
 
-  public Query setSelect(final TableReference table, final String... fieldNames) {
+  public Query setSelect(final TableReferenceProxy table, final String... fieldNames) {
     this.selectExpressions.clear();
     return select(table, fieldNames);
   }
@@ -1250,7 +1661,7 @@ public class Query extends BaseObjectWithProperties
   }
 
   public Query setWhereCondition(final Condition whereCondition) {
-    if (whereCondition == null) {
+    if (whereCondition == null || whereCondition instanceof NoCondition) {
       this.whereCondition = Condition.ALL;
     } else {
       this.whereCondition = whereCondition;
@@ -1262,6 +1673,10 @@ public class Query extends BaseObjectWithProperties
     return this;
   }
 
+  public <R extends Record> Single<R> singleRecord() {
+    return Single.ofNullable(getRecord());
+  }
+
   public <V extends Record> void sort(final List<V> records) {
     final List<OrderBy> orderBy = getOrderBy();
     if (!orderBy.isEmpty()) {
@@ -1270,12 +1685,37 @@ public class Query extends BaseObjectWithProperties
     }
   }
 
+  private void sortJoins() {
+    this.joins.sort((a, b) -> {
+      if (a == b) {
+        return 0;
+      } else {
+        final var joinType1 = a.joinType();
+        final var joinType2 = b.joinType();
+        if (joinType1 == JoinType.COMMA) {
+          if (joinType2 == JoinType.COMMA) {
+            return 0;
+          } else {
+            return 1;
+          }
+        } else if (joinType2 == JoinType.COMMA) {
+          return -1;
+        }
+      }
+      // This is needed to retain addition order. The TimSort passes later
+      // values as the first argument
+      final int aIndex = this.joins.indexOf(a);
+      final int bIndex = this.joins.indexOf(b);
+      return aIndex - bIndex;
+    });
+  }
+
   @Override
   public String toString() {
+    final StringBuilder string = new StringBuilder();
     try {
-      final StringBuilder string = new StringBuilder();
       if (this.sql == null) {
-        final String sql = getSelectSql();
+        final String sql = getSelectSql(false);
         string.append(sql);
 
         if (this.offset > 0) {
@@ -1283,6 +1723,10 @@ public class Query extends BaseObjectWithProperties
         }
         if (this.limit != Integer.MAX_VALUE) {
           string.append("\n LIMIT " + this.limit);
+        }
+        final var lockMode = getLockMode();
+        if (lockMode != LockMode.NONE) {
+          string.append(lockMode.getClause());
         }
       } else {
         string.append(this.sql);
@@ -1292,11 +1736,27 @@ public class Query extends BaseObjectWithProperties
         string.append(" ");
         string.append(this.parameters);
       }
-      return string.toString();
     } catch (final Throwable t) {
-      t.printStackTrace();
-      return "";
+      Logs.error(this, t);
     }
+    return string.toString();
+  }
+
+  public Union union() {
+    return this.union;
+  }
+
+  public Query union(final Query query, final boolean distinct) {
+    this.union = new Union(query, distinct);
+    return this;
+  }
+
+  public Query unionAll(final Query query) {
+    if (query == this) {
+      throw new IllegalArgumentException("Cannot union query to itself");
+    }
+    this.union = new Union(query, false);
+    return this;
   }
 
   public Record updateRecord(final Consumer<Record> updateAction) {
@@ -1305,29 +1765,51 @@ public class Query extends BaseObjectWithProperties
       return null;
     } else {
       updateAction.accept(record);
-      getRecordDefinition().getRecordStore().updateRecord(record);
+      getRecordStore().updateRecord(record);
       return record;
     }
   }
 
   public int updateRecords(final Consumer<? super ChangeTrackRecord> updateAction) {
-    int i = 0;
     final RecordDefinition recordDefinition = getRecordDefinition();
     final RecordStore recordStore = recordDefinition.getRecordStore();
-    setRecordFactory(ArrayChangeTrackRecord.FACTORY);
-    try (
-      Transaction transaction = recordStore.newTransaction(TransactionOptions.REQUIRED);
-      RecordReader reader = getRecordReader();
-      RecordWriter writer = recordStore.newRecordWriter(recordDefinition)) {
-      for (final Record record : reader) {
-        final ChangeTrackRecord changeTrackRecord = (ChangeTrackRecord)record;
-        updateAction.accept(changeTrackRecord);
-        if (changeTrackRecord.isModified()) {
-          writer.write(changeTrackRecord);
-          i++;
+    return recordStore.transactionCall(() -> {
+      int i = 0;
+      setRecordFactory(ArrayChangeTrackRecord.FACTORY);
+      try (
+        final RecordReader reader = getRecordReader();
+        final RecordWriter writer = recordStore.newRecordWriter(recordDefinition)) {
+        for (final Record record : reader) {
+          final ChangeTrackRecord changeTrackRecord = (ChangeTrackRecord)record;
+          updateAction.accept(changeTrackRecord);
+          if (changeTrackRecord.isModified()) {
+            writer.write(changeTrackRecord);
+            i++;
+          }
         }
       }
-    }
-    return i;
+      return i;
+    });
+  }
+
+  public Query where(final BiConsumer<Query, WhereConditionBuilder> action) {
+    final WhereConditionBuilder builder = new WhereConditionBuilder(getTableReference(),
+      this.whereCondition);
+    this.whereCondition = builder.build(this, action);
+    return this;
+  }
+
+  public Query where(final Consumer<WhereConditionBuilder> action) {
+    final WhereConditionBuilder builder = new WhereConditionBuilder(getTableReference(),
+      this.whereCondition);
+    this.whereCondition = builder.build(action);
+    return this;
+  }
+
+  public Query with(final BiConsumer<Query, WithQuery> queryBuilder) {
+    final var with = new WithQuery();
+    this.withQueries.add(with);
+    queryBuilder.accept(this, with);
+    return this;
   }
 }

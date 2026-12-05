@@ -34,9 +34,9 @@ import org.apache.commons.beanutils.ConvertUtilsBean;
 import org.apache.commons.beanutils.Converter;
 import org.apache.commons.beanutils.converters.IntegerConverter;
 import org.apache.commons.beanutils.converters.ShortConverter;
-import org.jeometry.common.exception.Exceptions;
 
 import com.revolsys.beans.EnumConverter;
+import com.revolsys.exception.Exceptions;
 import com.revolsys.record.io.format.xml.stax.StaxReader;
 import com.revolsys.spring.resource.Resource;
 import com.revolsys.util.CaseConverter;
@@ -376,7 +376,7 @@ public abstract class XmlProcessor {
         } else if (t instanceof IOException) {
           throw (IOException)t;
         } else {
-          throw Exceptions.wrap(e);
+          throw Exceptions.toRuntimeException(e);
         }
       }
     }
@@ -436,7 +436,7 @@ public abstract class XmlProcessor {
         } else if (t instanceof IOException) {
           throw (IOException)t;
         } else {
-          throw Exceptions.wrap(e);
+          throw Exceptions.toRuntimeException(e);
         }
       }
     }

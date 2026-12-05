@@ -23,11 +23,6 @@ import java.util.function.Consumer;
 import javax.swing.JComponent;
 
 import org.apache.commons.beanutils.MethodUtils;
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.data.type.DataTypes;
-import org.jeometry.common.exception.Exceptions;
-import org.jeometry.common.logging.Logs;
-import org.jeometry.common.number.Integers;
 import org.springframework.core.annotation.AnnotationUtils;
 
 import com.revolsys.beans.NonWeakListener;
@@ -35,6 +30,11 @@ import com.revolsys.beans.PropertyChangeSupport;
 import com.revolsys.beans.PropertyChangeSupportProxy;
 import com.revolsys.beans.ProxyPropertyChangeListener;
 import com.revolsys.beans.WeakPropertyChangeListener;
+import com.revolsys.data.type.DataType;
+import com.revolsys.data.type.DataTypes;
+import com.revolsys.exception.Exceptions;
+import com.revolsys.logging.Logs;
+import com.revolsys.number.Integers;
 import com.revolsys.properties.ObjectWithProperties;
 import com.revolsys.record.Record;
 
@@ -338,7 +338,8 @@ public interface Property {
         final BeanInfo beanInfo = Introspector.getBeanInfo(beanClass);
         final PropertyDescriptor[] props = beanInfo.getPropertyDescriptors();
         for (final PropertyDescriptor property : props) {
-          if (property.getName().equals(name)) {
+          if (property.getName()
+            .equals(name)) {
             return property;
           }
         }
@@ -503,7 +504,7 @@ public interface Property {
   }
 
   static String getFirstName(final String name) {
-    if (hasValue(name)) {
+    if (Property.hasValue(name)) {
       final int index = name.indexOf(".");
       if (index == -1) {
         return name;
@@ -552,7 +553,7 @@ public interface Property {
         final Annotation annotation = (Annotation)object;
         return (T)AnnotationUtils.getValue(annotation, key);
       } else {
-        return getSimple(object, key);
+        return Property.getSimple(object, key);
       }
     }
   }
@@ -570,7 +571,7 @@ public interface Property {
       }
     } else if (listener instanceof Consumer) {
       final Consumer<Object> consumer = (Consumer<Object>)listener;
-      return (e) -> {
+      return e -> {
         final Object object = e.getNewValue();
         consumer.accept(object);
       };
@@ -625,7 +626,7 @@ public interface Property {
   }
 
   static String getSubName(final String name) {
-    if (hasValue(name)) {
+    if (Property.hasValue(name)) {
       final int index = name.indexOf(".");
       if (index == -1) {
         return "";
@@ -693,6 +694,8 @@ public interface Property {
     } else if (value instanceof Emptyable) {
       final Emptyable emptyable = (Emptyable)value;
       return !emptyable.isEmpty();
+    } else if (value instanceof final Double number) {
+      return Double.isFinite(number);
     } else {
       return true;
     }
@@ -708,7 +711,7 @@ public interface Property {
 
   static boolean hasValue(final String string) {
     if (string != null) {
-      return !string.isBlank();
+      return !string.isEmpty();
     }
     return false;
   }
@@ -718,7 +721,7 @@ public interface Property {
       return false;
     } else {
       for (final Object value : values) {
-        if (!hasValue(value)) {
+        if (!Property.hasValue(value)) {
           return false;
         }
       }
@@ -731,7 +734,7 @@ public interface Property {
       return false;
     } else {
       for (final Object value : values) {
-        if (hasValue(value)) {
+        if (Property.hasValue(value)) {
           return true;
         }
       }
@@ -827,7 +830,7 @@ public interface Property {
   }
 
   static <V> PropertyChangeListener newListener(final BiConsumer<String, V> consumer) {
-    return (event) -> {
+    return event -> {
       final String propertyName = event.getPropertyName();
       @SuppressWarnings("unchecked")
       final V value = (V)event.getNewValue();
@@ -836,7 +839,7 @@ public interface Property {
   }
 
   static <V> PropertyChangeListener newListener(final BiFunction<String, V, ?> function) {
-    return (event) -> {
+    return event -> {
       final String propertyName = event.getPropertyName();
       @SuppressWarnings("unchecked")
       final V value = (V)event.getNewValue();
@@ -1048,7 +1051,7 @@ public interface Property {
         final Map<String, Object> map = (Map<String, Object>)object;
         map.put(propertyName, value);
       } else {
-        setSimple(object, propertyName, value);
+        Property.setSimple(object, propertyName, value);
       }
     }
   }
@@ -1061,8 +1064,7 @@ public interface Property {
    * @param value
    * @return True if the property existed.
    */
-  public static boolean setSimple(final Object object, final String propertyName,
-    final Object value) {
+  static boolean setSimple(final Object object, final String propertyName, final Object value) {
     final PropertyDescriptor propertyDescriptor = PropertyDescriptorCache
       .getPropertyDescriptor(object, propertyName);
     if (propertyDescriptor != null) {

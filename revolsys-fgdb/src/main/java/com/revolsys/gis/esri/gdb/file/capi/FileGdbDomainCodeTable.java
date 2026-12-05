@@ -2,19 +2,18 @@ package com.revolsys.gis.esri.gdb.file.capi;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.Consumer;
+import java.util.Map;
 
 import javax.swing.JComponent;
 
-import org.jeometry.common.compare.CompareUtil;
-import org.jeometry.common.data.identifier.Identifier;
-import org.jeometry.common.logging.Logs;
-
+import com.revolsys.collection.json.JsonObject;
+import com.revolsys.comparator.CompareUtil;
+import com.revolsys.data.identifier.Identifier;
 import com.revolsys.gis.esri.gdb.file.FileGdbRecordStore;
+import com.revolsys.logging.Logs;
 import com.revolsys.record.code.AbstractCodeTable;
-import com.revolsys.record.code.CodeTableEntry;
+import com.revolsys.record.io.format.esri.gdb.xml.model.CodedValue;
 import com.revolsys.record.io.format.esri.gdb.xml.model.Domain;
-import com.revolsys.record.io.format.json.JsonObject;
 
 public class FileGdbDomainCodeTable extends AbstractCodeTable {
   private final Domain domain;
@@ -32,12 +31,21 @@ public class FileGdbDomainCodeTable extends AbstractCodeTable {
   }
 
   @Override
-  public FileGdbDomainCodeTable clone() {
-    return this;
+  protected int calculateValueFieldLength() {
+    int length = 0;
+    for (final CodedValue codedValue : this.domain.getCodedValues()) {
+      final String name = codedValue.getName();
+      final int valueLength = name.length();
+      if (valueLength > length) {
+        length = valueLength;
+      }
+    }
+    return length;
   }
 
   @Override
-  public void close() {
+  public FileGdbDomainCodeTable clone() {
+    return (FileGdbDomainCodeTable)super.clone();
   }
 
   @Override
@@ -62,13 +70,26 @@ public class FileGdbDomainCodeTable extends AbstractCodeTable {
   }
 
   @Override
-  public CodeTableEntry getEntry(Consumer<CodeTableEntry> callback, Object idOrValue) {
-    return this.domain.getEntry(callback, idOrValue);
+  public List<String> getFieldNameAliases() {
+    return this.domain.getFieldNameAliases();
   }
 
   @Override
-  public List<String> getFieldNameAliases() {
-    return this.domain.getFieldNameAliases();
+  public Identifier getIdentifier(final List<Object> values) {
+    final Identifier id = this.domain.getIdentifier(values);
+    if (id == null) {
+      return newIdentifier((String)values.get(0));
+    }
+    return id;
+  }
+
+  @Override
+  public Identifier getIdentifier(final Map<String, ? extends Object> values) {
+    final Identifier id = this.domain.getIdentifier(values);
+    if (id == null) {
+      return newIdentifier(this.domain.getName(values));
+    }
+    return id;
   }
 
   @Override
@@ -97,13 +118,24 @@ public class FileGdbDomainCodeTable extends AbstractCodeTable {
   }
 
   @Override
-  public int getValueFieldLength() {
-    return this.domain.getValueFieldLength();
+  @SuppressWarnings("unchecked")
+  public <V> V getValue(final Identifier id) {
+    return (V)this.domain.getValue(id);
+  }
+
+  @Override
+  public <V> V getValue(final Object id) {
+    return getValue(Identifier.newIdentifier(id));
   }
 
   @Override
   public List<String> getValueFieldNames() {
     return this.domain.getValueFieldNames();
+  }
+
+  @Override
+  public List<Object> getValues(final Identifier id) {
+    return this.domain.getValues(id);
   }
 
   @Override

@@ -1,5 +1,6 @@
 package com.revolsys.record;
 
+import java.io.IOException;
 import java.sql.Clob;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -15,25 +16,28 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 
-import org.jeometry.common.compare.CompareUtil;
-import org.jeometry.common.data.identifier.Identifiable;
-import org.jeometry.common.data.identifier.Identifier;
-import org.jeometry.common.data.identifier.ListIdentifier;
-import org.jeometry.common.data.identifier.TypedIdentifier;
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.data.type.DataTypes;
-import org.jeometry.common.logging.Logs;
-
+import com.revolsys.collection.json.JsonObject;
+import com.revolsys.collection.json.JsonType;
+import com.revolsys.collection.json.JsonWritable;
+import com.revolsys.collection.json.JsonWriter;
+import com.revolsys.collection.json.Jsonable;
 import com.revolsys.collection.map.MapEx;
+import com.revolsys.comparator.CompareUtil;
+import com.revolsys.data.identifier.Identifiable;
+import com.revolsys.data.identifier.Identifier;
+import com.revolsys.data.identifier.ListIdentifier;
+import com.revolsys.data.identifier.TypedIdentifier;
+import com.revolsys.data.type.DataType;
+import com.revolsys.data.type.DataTypes;
+import com.revolsys.exception.Exceptions;
+import com.revolsys.function.Lambdaable;
 import com.revolsys.geometry.model.BoundingBox;
 import com.revolsys.geometry.model.BoundingBoxProxy;
 import com.revolsys.geometry.model.Geometry;
 import com.revolsys.geometry.model.GeometryDataTypes;
 import com.revolsys.geometry.model.GeometryFactory;
+import com.revolsys.logging.Logs;
 import com.revolsys.record.code.CodeTable;
-import com.revolsys.record.io.format.json.JsonObject;
-import com.revolsys.record.io.format.json.JsonType;
-import com.revolsys.record.io.format.json.Jsonable;
 import com.revolsys.record.query.Value;
 import com.revolsys.record.schema.FieldDefinition;
 import com.revolsys.record.schema.RecordDefinition;
@@ -42,7 +46,7 @@ import com.revolsys.util.Property;
 import com.revolsys.util.Strings;
 
 public interface Record extends MapEx, Comparable<Object>, Identifiable, RecordDefinitionProxy,
-  BoundingBoxProxy, Jsonable {
+  BoundingBoxProxy, Jsonable, JsonWritable, Lambdaable<Record> {
   String EVENT_RECORD_CHANGED = "_recordChanged";
 
   String EXCLUDE_GEOMETRY = Record.class.getName() + ".excludeGeometry";
@@ -142,21 +146,24 @@ public interface Record extends MapEx, Comparable<Object>, Identifiable, RecordD
   }
 
   @Override
-  default Record add(final String key, final Object value) {
+  default Record add(final CharSequence key, final Object value) {
     return (Record)MapEx.super.add(key, value);
   }
 
   @Override
-  default Record addFieldValue(final String key, final Map<String, Object> source) {
+  default Record addFieldValue(final CharSequence key,
+    final Map<? extends CharSequence, ? extends Object> source) {
     final Object value = source.get(key);
-    return addValue(key, value);
+    addValue(key, value);
+    return this;
   }
 
   @Override
-  default Record addFieldValue(final String key, final Map<String, Object> source,
-    final String sourceKey) {
+  default <SK> Record addFieldValue(final CharSequence key, final Map<SK, ? extends Object> source,
+    final SK sourceKey) {
     final Object value = source.get(sourceKey);
-    return add(key, value);
+    addValue(key, value);
+    return this;
   }
 
   @SuppressWarnings("unchecked")
@@ -170,13 +177,12 @@ public interface Record extends MapEx, Comparable<Object>, Identifiable, RecordD
   }
 
   @Override
-  default Record addValue(final String key, final Object value) {
+  default Record addValue(final CharSequence key, final Object value) {
     return (Record)MapEx.super.addValue(key, value);
   }
 
   default Record addValues(final MapEx values) {
-    if (values instanceof Record) {
-      final Record record = (Record)values;
+    if (values instanceof final Record record) {
       setValues(record);
     } else if (values != null) {
       setValues(values, new ArrayList<>(values.keySet()));
@@ -193,6 +199,11 @@ public interface Record extends MapEx, Comparable<Object>, Identifiable, RecordD
     }
     collection.add(value);
     setValue(name, collection);
+    return this;
+  }
+
+  default Record apply(final Consumer<Record> action) {
+    action.accept(this);
     return this;
   }
 
@@ -296,11 +307,6 @@ public interface Record extends MapEx, Comparable<Object>, Identifiable, RecordD
     return CompareUtil.compare(value1, value2, nullsFirst);
   }
 
-  default Record consume(final Consumer<Record> action) {
-    action.accept(this);
-    return this;
-  }
-
   default boolean contains(final Iterable<? extends Record> records) {
     for (final Record record : records) {
       if (isSame(record)) {
@@ -379,6 +385,15 @@ public interface Record extends MapEx, Comparable<Object>, Identifiable, RecordD
     return false;
   }
 
+  default boolean equalValue(final String fieldName, final Map<String, ? extends Object> map,
+    final CharSequence otherFieldName) {
+    if (map != null) {
+      final Object value = map.get(otherFieldName);
+      return equalValue(fieldName, value);
+    }
+    return false;
+  }
+
   default boolean equalValueExclude(final CharSequence fieldName, final Object value,
     final CharSequence... excludeFieldNames) {
     final FieldDefinition fieldDefinition = getFieldDefinition(fieldName);
@@ -435,7 +450,9 @@ public interface Record extends MapEx, Comparable<Object>, Identifiable, RecordD
   }
 
   /**
-   * Equal if the keys and values in the map are equal to those field values on the record.
+   * Equal if the keys and values in the map are equal to those field values on
+   * the record.
+   *
    * @param map
    */
   default boolean equalValues(final Map<String, ? extends Object> map) {
@@ -466,6 +483,7 @@ public interface Record extends MapEx, Comparable<Object>, Identifiable, RecordD
 
   /**
    * Equal if the map has all the fields and values of this record
+   *
    * @param map
    */
   default boolean equalValuesAll(final Map<String, ? extends Object> map) {
@@ -490,6 +508,7 @@ public interface Record extends MapEx, Comparable<Object>, Identifiable, RecordD
 
   /**
    * Equal if the map has all the fields and values of this record
+   *
    * @param map
    */
   default boolean equalValuesExclude(final Map<String, Object> map,
@@ -559,7 +578,8 @@ public interface Record extends MapEx, Comparable<Object>, Identifiable, RecordD
   }
 
   /**
-   * Return the list of field names that are different between this record and the other map.
+   * Return the list of field names that are different between this record and the
+   * other map.
    * Compares all the field names from this record.
    *
    * @param map The map to compare
@@ -570,9 +590,10 @@ public interface Record extends MapEx, Comparable<Object>, Identifiable, RecordD
   }
 
   /**
-   * Return the list of field names that are different between this record and the other map.
+   * Return the list of field names that are different between this record and the
+   * other map.
    *
-   * @param map The map to compare
+   * @param map        The map to compare
    * @param fieldNames The field names to compare
    */
   default List<String> getDifferentFieldNames(final Map<String, Object> map,
@@ -590,9 +611,10 @@ public interface Record extends MapEx, Comparable<Object>, Identifiable, RecordD
   }
 
   /**
-   * Return the list of field names that are different between this record and the other map.
+   * Return the list of field names that are different between this record and the
+   * other map.
    *
-   * @param map The map to compare
+   * @param map               The map to compare
    * @param excludeFieldNames The field names to not compare
    */
   default List<String> getDifferentFieldNamesExclude(final Map<String, Object> map,
@@ -618,7 +640,11 @@ public interface Record extends MapEx, Comparable<Object>, Identifiable, RecordD
         final Number number = (Number)value;
         return number.doubleValue();
       } else {
-        return Double.valueOf(value.toString());
+        final String s = value.toString();
+        if (s.isBlank()) {
+          return null;
+        }
+        return Double.valueOf(s);
       }
     } else {
       return null;
@@ -721,7 +747,7 @@ public interface Record extends MapEx, Comparable<Object>, Identifiable, RecordD
 
   @Override
   default Identifier getIdentifier(final CharSequence fieldName, final DataType dataType) {
-    final Object value = getValue(fieldName, dataType);
+    final Object value = getTypedValue(fieldName, dataType);
     return Identifier.newIdentifier(value);
   }
 
@@ -863,6 +889,30 @@ public interface Record extends MapEx, Comparable<Object>, Identifiable, RecordD
   }
 
   /**
+   * Get the value of the field with the specified name.
+   *
+   * @param name The name of the field.
+   * @return The field value.
+   */
+
+  @Override
+  @SuppressWarnings("unchecked")
+  default <T extends Object> T getValue(final CharSequence name) {
+    final RecordDefinition recordDefinition = getRecordDefinition();
+    try {
+      final int index = recordDefinition.getFieldIndex(name);
+      return (T)getValue(index);
+    } catch (final NullPointerException e) {
+      if (recordDefinition == null) {
+        Logs.warn(this, "record defintion not specified", e);
+      } else {
+        Logs.warn(this, "Field " + recordDefinition.getPath() + "." + name + " does not exist", e);
+      }
+      return null;
+    }
+  }
+
+  /**
    * Get the value of the field with the specified index.
    *
    * @param index The index of the field.
@@ -876,30 +926,6 @@ public interface Record extends MapEx, Comparable<Object>, Identifiable, RecordD
   default <T extends Object> T getValue(final int index, final DataType dataType) {
     final Object value = getValue(index);
     return dataType.toObject(value);
-  }
-
-  /**
-   * Get the value of the field with the specified name.
-   *
-   * @param name The name of the field.
-   * @return The field value.
-   */
-
-  @Override
-  @SuppressWarnings("unchecked")
-  default <T extends Object> T getValue(final String name) {
-    final RecordDefinition recordDefinition = getRecordDefinition();
-    try {
-      final int index = recordDefinition.getFieldIndex(name);
-      return (T)getValue(index);
-    } catch (final NullPointerException e) {
-      if (recordDefinition == null) {
-        Logs.warn(this, "record defintion not specified", e);
-      } else {
-        Logs.warn(this, "Field " + recordDefinition.getPath() + "." + name + " does not exist", e);
-      }
-      return null;
-    }
   }
 
   @Override
@@ -1118,20 +1144,18 @@ public interface Record extends MapEx, Comparable<Object>, Identifiable, RecordD
       if (this == record) {
         return true;
       } else {
-        synchronized (this) {
-          if (record.getRecordDefinition() == getRecordDefinition()) {
-            final Identifier id = getIdentifier();
-            final Identifier id2 = record.getIdentifier();
-            if (id == null || id2 == null) {
-              return false;
-            } else if (DataType.equal(id, id2)) {
-              return true;
-            } else {
-              return false;
-            }
+        if (record.getRecordDefinition() == getRecordDefinition()) {
+          final Identifier id = getIdentifier();
+          final Identifier otherId = record.getIdentifier();
+          if (id == null || otherId == null) {
+            return false;
+          } else if (DataType.equal(id, otherId)) {
+            return true;
           } else {
             return false;
           }
+        } else {
+          return false;
         }
       }
     }
@@ -1184,7 +1208,8 @@ public interface Record extends MapEx, Comparable<Object>, Identifiable, RecordD
   }
 
   /**
-   * Remove the first record in the collection of records that is {{@link #isSame(Record)}} as this record.
+   * Remove the first record in the collection of records that is
+   * {{@link #isSame(Record)}} as this record.
    *
    * @param records
    * @return The index of the removed record.
@@ -1259,7 +1284,7 @@ public interface Record extends MapEx, Comparable<Object>, Identifiable, RecordD
   /**
    * Set the value of the field with the specified name.
    *
-   * @param name The name of the field.
+   * @param name  The name of the field.
    * @param value The new value.
    */
 
@@ -1349,7 +1374,7 @@ public interface Record extends MapEx, Comparable<Object>, Identifiable, RecordD
         if (id == null) {
           targetValue = value;
         } else {
-          targetValue = Value.getValue(id);
+          targetValue = Value.toValue(id);
         }
       } else {
         targetValue = codeTable.getIdentifier(Collections.singletonMap(codeTableValueName, value));
@@ -1413,10 +1438,10 @@ public interface Record extends MapEx, Comparable<Object>, Identifiable, RecordD
 
   default void setValues(final Record record) {
     if (record != null) {
-      final List<FieldDefinition> fields = getFieldDefinitions();
-      for (final FieldDefinition fieldDefintion : fields) {
+      final var fields = getFieldDefinitions();
+      for (final var fieldDefintion : fields) {
         if (!isIdField(fieldDefintion)) {
-          final String name = fieldDefintion.getName();
+          final var name = fieldDefintion.getName();
           if (record.hasField(name)) {
             final Object value = record.getValue(name);
             fieldDefintion.setValue(this, value);
@@ -1428,8 +1453,8 @@ public interface Record extends MapEx, Comparable<Object>, Identifiable, RecordD
 
   default void setValuesAll(final Record record) {
     if (record != null) {
-      final List<FieldDefinition> fields = getFieldDefinitions();
-      for (final FieldDefinition fieldDefintion : fields) {
+      final var fields = getFieldDefinitions();
+      for (final var fieldDefintion : fields) {
         final String name = fieldDefintion.getName();
         final Object value = record.getValue(name);
         fieldDefintion.setValue(this, value);
@@ -1503,6 +1528,11 @@ public interface Record extends MapEx, Comparable<Object>, Identifiable, RecordD
     return toJson().toJsonString();
   }
 
+  @Override
+  default String toJsonString(final boolean indent) {
+    return MapEx.super.toJsonString(indent);
+  }
+
   default void validateField(final FieldDefinition field) {
     if (field != null) {
       final int index = field.getIndex();
@@ -1516,6 +1546,30 @@ public interface Record extends MapEx, Comparable<Object>, Identifiable, RecordD
     if (field != null) {
       final Object value = getValue(fieldIndex);
       field.validate(this, value);
+    }
+  }
+
+  @Override
+  default void write(final JsonWriter writer) {
+    try {
+      writer.startObject();
+      final RecordDefinition recordDefinition = getRecordDefinition();
+      final List<FieldDefinition> fieldDefinitions = recordDefinition.getFieldDefinitions();
+
+      for (final FieldDefinition field : fieldDefinitions) {
+        final int fieldIndex = field.getIndex();
+        final Object value = getValue(fieldIndex);
+        if (Property.hasValue(value)) {
+          final String name = field.getName();
+          writer.label(name);
+
+          final DataType dataType = field.getDataType();
+          writer.value(dataType, value);
+        }
+      }
+      writer.endObject();
+    } catch (final IOException e) {
+      throw Exceptions.toRuntimeException(e);
     }
   }
 }

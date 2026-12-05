@@ -1,10 +1,7 @@
 package com.revolsys.geometry.model.segment;
 
-import org.jeometry.common.function.BiFunctionDouble;
-import org.jeometry.common.function.Function4Double;
-import org.jeometry.common.math.Angle;
-import org.jeometry.common.number.Doubles;
-
+import com.revolsys.function.BiFunctionDouble;
+import com.revolsys.function.Function4Double;
 import com.revolsys.geometry.algorithm.CGAlgorithms;
 import com.revolsys.geometry.algorithm.CGAlgorithmsDD;
 import com.revolsys.geometry.algorithm.HCoordinate;
@@ -23,6 +20,8 @@ import com.revolsys.geometry.model.coordinates.LineSegmentUtil;
 import com.revolsys.geometry.model.coordinates.list.CoordinatesListUtil;
 import com.revolsys.geometry.util.Points;
 import com.revolsys.geometry.util.RectangleUtil;
+import com.revolsys.math.Angle;
+import com.revolsys.number.Doubles;
 import com.revolsys.util.Property;
 
 public interface LineSegment extends LineString {
@@ -888,11 +887,8 @@ public interface LineSegment extends LineString {
     final int orient0 = CoordinatesUtil.orientationIndex(getPoint(0), getPoint(1), seg.getPoint(0));
     final int orient1 = CoordinatesUtil.orientationIndex(getPoint(0), getPoint(1), seg.getPoint(1));
     // this handles the case where the points are L or collinear
-    if (orient0 >= 0 && orient1 >= 0) {
-      return Math.max(orient0, orient1);
-    }
     // this handles the case where the points are R or collinear
-    if (orient0 <= 0 && orient1 <= 0) {
+    if (orient0 >= 0 && orient1 >= 0 || orient0 <= 0 && orient1 <= 0) {
       return Math.max(orient0, orient1);
     }
     // points lie on opposite sides ==> indeterminate orientation

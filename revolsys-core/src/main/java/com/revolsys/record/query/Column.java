@@ -1,15 +1,13 @@
 package com.revolsys.record.query;
 
-import java.io.IOException;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.data.type.DataTypes;
-import org.jeometry.common.exception.Exceptions;
+import java.util.Map;
 
 import com.revolsys.collection.map.MapEx;
+import com.revolsys.data.type.DataType;
+import com.revolsys.data.type.DataTypes;
 import com.revolsys.record.RecordState;
 import com.revolsys.record.schema.FieldDefinition;
 import com.revolsys.record.schema.RecordDefinition;
@@ -17,11 +15,11 @@ import com.revolsys.record.schema.RecordStore;
 
 public class Column implements QueryValue, ColumnReference {
 
-  private FieldDefinition fieldDefinition;
-
   private final String name;
 
-  private TableReference table;
+  private String alias;
+
+  private TableReferenceProxy table;
 
   public Column(final CharSequence name) {
     this(name.toString());
@@ -31,41 +29,15 @@ public class Column implements QueryValue, ColumnReference {
     this.name = name;
   }
 
-  public Column(final TableReference tableReference, final CharSequence name) {
+  public Column(final TableReferenceProxy tableReference, final CharSequence name) {
     this.table = tableReference;
     this.name = name.toString();
   }
 
   @Override
-  public void appendDefaultSelect(final Query query, final RecordStore recordStore,
-    final Appendable sql) {
-    if (this.fieldDefinition == null) {
-      appendName(sql);
-    } else {
-      this.fieldDefinition.appendSelect(query, recordStore, sql);
-    }
-  }
-
-  @Override
-  public void appendDefaultSql(final Query query, final RecordStore recordStore,
-    final Appendable sql) {
-    try {
-      if (this.fieldDefinition == null) {
-        sql.append(toString());
-      } else {
-        this.fieldDefinition.appendColumnName(sql, null);
-      }
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
-    }
-  }
-
-  @Override
-  public void appendName(final Appendable string) {
-    try {
-      if (this.table != null) {
-        this.table.appendColumnPrefix(string);
-      }
+  public void appendColumnName(final SqlAppendable string) {
+    final FieldDefinition fieldDefinition = getFieldDefinition();
+    if (fieldDefinition == null) {
       final String name = this.name;
       if ("*".equals(name) || name.indexOf('"') != -1 || name.indexOf('.') != -1
         || name.matches("([A-Z][_A-Z1-9]*\\.)?[A-Z][_A-Z1-9]*\\*")) {
@@ -75,20 +47,45 @@ public class Column implements QueryValue, ColumnReference {
         string.append(name);
         string.append('"');
       }
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+    } else {
+      fieldDefinition.appendColumnName(string);
     }
   }
 
   @Override
-  public int appendParameters(final int index, final PreparedStatement statement) {
+  public void appendColumnPrefix(final SqlAppendable string) {
+    if (this.table != null) {
+      this.table.appendColumnPrefix(string);
+    }
+  }
+
+  @Override
+  public void appendDefaultSelect(final QueryStatement statement, final RecordStore recordStore,
+    final SqlAppendable sql) {
+    appendColumnNameWithPrefix(sql);
+  }
+
+  @Override
+  public void appendDefaultSql(final QueryStatement statement, final RecordStore recordStore,
+    final SqlAppendable sql) {
+    appendColumnNameWithPrefix(sql);
+  }
+
+  @Override
+  public void appendOData(final StringBuilder s) {
+    s.append(this.name);
+  }
+
+  @Override
+  public int appendParameters(final int index, final Map<String, Object> parameters,
+    final PreparedStatement statement) {
     return index;
   }
 
   @Override
-  public ColumnReference clone() {
+  public Column clone() {
     try {
-      return (ColumnReference)super.clone();
+      return (Column)super.clone();
     } catch (final CloneNotSupportedException e) {
       return null;
     }
@@ -96,7 +93,7 @@ public class Column implements QueryValue, ColumnReference {
 
   @Override
   public ColumnReference clone(final TableReference oldTable, final TableReference newTable) {
-    if (oldTable != newTable) {
+    if (oldTable != newTable && !(this.table instanceof Join)) {
       final ColumnReference newColumn = newTable.getColumn(this.name);
       if (newColumn != null) {
         return newColumn;
@@ -117,15 +114,19 @@ public class Column implements QueryValue, ColumnReference {
 
   @Override
   public FieldDefinition getFieldDefinition() {
-    return this.fieldDefinition;
+    if (this.table != null) {
+      return this.table.getField(this.name);
+    }
+    return null;
   }
 
   @Override
   public int getFieldIndex() {
-    if (this.fieldDefinition == null) {
+    final FieldDefinition fieldDefinition = getFieldDefinition();
+    if (fieldDefinition == null) {
       return -1;
     } else {
-      return this.fieldDefinition.getIndex();
+      return fieldDefinition.getIndex();
     }
   }
 
@@ -137,15 +138,16 @@ public class Column implements QueryValue, ColumnReference {
   @Override
   public String getStringValue(final MapEx record) {
     final Object value = getValue(record);
-    if (this.fieldDefinition == null) {
+    final FieldDefinition fieldDefinition = getFieldDefinition();
+    if (fieldDefinition == null) {
       return DataTypes.toString(value);
     } else {
-      return this.fieldDefinition.toString(value);
+      return fieldDefinition.toString(value);
     }
   }
 
   @Override
-  public TableReference getTable() {
+  public TableReferenceProxy getTable() {
     return this.table;
   }
 
@@ -165,82 +167,112 @@ public class Column implements QueryValue, ColumnReference {
   }
 
   @Override
-  public Object getValueFromResultSet(final RecordDefinition recordDefinition,
+  public Object getValueFromResultSet(final RecordDefinition recordDefinition, final int fieldIndex,
     final ResultSet resultSet, final ColumnIndexes indexes, final boolean internStrings)
     throws SQLException {
-    FieldDefinition field = this.fieldDefinition;
-    if (field == null) {
-      field = recordDefinition.getField(this.name);
+    var name = this.name;
+    if (this.alias != null) {
+      name = this.alias;
     }
-    return field.getValueFromResultSet(recordDefinition, resultSet, indexes, internStrings);
+    final FieldDefinition field = recordDefinition.getField(name);
+    if (field == null) {
+      return recordDefinition.getField(fieldIndex)
+        .getValueFromResultSet(recordDefinition, fieldIndex, resultSet, indexes, internStrings);
+    } else {
+      return field.getValueFromResultSet(recordDefinition, fieldIndex, resultSet, indexes,
+        internStrings);
+    }
   }
 
   @Override
-  public Object getValueFromResultSet(final RecordDefinition recordDefinition,
+  public Object getValueFromResultSet(final RecordDefinition recordDefinition, final int fieldIndex,
     final ResultSet resultSet, final ColumnIndexes indexes, final boolean internStrings,
     final String alias) throws SQLException {
-    FieldDefinition field = this.fieldDefinition;
-    if (field == null) {
-      field = recordDefinition.getField(this.name);
-      if (field == null) {
-        field = recordDefinition.getField(alias);
-      }
+    var name = this.name;
+    if (this.alias != null) {
+      name = this.alias;
     }
-    return field.getValueFromResultSet(recordDefinition, resultSet, indexes, internStrings);
+    FieldDefinition field = recordDefinition.getField(name);
+    if (field == null) {
+      field = recordDefinition.getField(alias);
+    }
+    if (field == null) {
+      field = recordDefinition.getField(fieldIndex);
+    }
+    return field.getValueFromResultSet(recordDefinition, fieldIndex, resultSet, indexes,
+      internStrings);
   }
 
+  @Override
+  public int hashCode() {
+    return this.name.hashCode();
+  }
+
+  @Override
+  public QueryValue toAlias(final String alias) {
+    this.alias = alias;
+    return ColumnReference.super.toAlias(alias);
+  }
+
+  @SuppressWarnings("unchecked")
   @Override
   public <V> V toColumnTypeException(final Object value) {
     if (value == null) {
       return null;
     } else {
-      if (this.fieldDefinition == null) {
+      final FieldDefinition fieldDefinition = getFieldDefinition();
+      if (fieldDefinition == null) {
         return (V)value;
       } else {
-        return this.fieldDefinition.toColumnTypeException(value);
+        return fieldDefinition.toColumnTypeException(value);
       }
     }
   }
 
+  @SuppressWarnings("unchecked")
   @Override
   public <V> V toFieldValueException(final Object value) {
     if (value == null) {
       return null;
     } else {
-      if (this.fieldDefinition == null) {
+      final FieldDefinition fieldDefinition = getFieldDefinition();
+      if (fieldDefinition == null) {
         return (V)value;
       } else {
-        return this.fieldDefinition.toFieldValueException(value);
+        return fieldDefinition.toFieldValueException(value);
       }
     }
   }
 
+  @SuppressWarnings("unchecked")
   @Override
   public <V> V toFieldValueException(final RecordState state, final Object value) {
     if (value == null) {
       return null;
     } else {
-      if (this.fieldDefinition == null) {
+      final FieldDefinition fieldDefinition = getFieldDefinition();
+      if (fieldDefinition == null) {
         return (V)value;
       } else {
-        return this.fieldDefinition.toFieldValueException(state, value);
+        return fieldDefinition.toFieldValueException(state, value);
       }
     }
   }
 
   @Override
   public String toString() {
-    final StringBuilder sb = new StringBuilder();
-    appendName(sb);
-    return sb.toString();
+    final StringBuilderSqlAppendable sql = SqlAppendable.stringBuilder();
+    appendColumnNameWithPrefix(sql);
+    return sql.toString();
   }
 
   @Override
   public String toString(final Object value) {
-    if (this.fieldDefinition == null) {
+    final FieldDefinition fieldDefinition = getFieldDefinition();
+    if (fieldDefinition == null) {
       return DataTypes.toString(value);
     } else {
-      return this.fieldDefinition.toString(value);
+      return fieldDefinition.toString(value);
     }
   }
 }

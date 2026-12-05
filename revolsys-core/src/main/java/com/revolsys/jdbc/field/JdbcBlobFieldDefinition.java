@@ -7,9 +7,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Map;
 
-import org.jeometry.common.data.type.DataTypes;
-import org.jeometry.common.jdbc.ByteArrayBlob;
-
+import com.revolsys.data.type.DataTypes;
+import com.revolsys.jdbc.ByteArrayBlob;
 import com.revolsys.jdbc.LocalBlob;
 import com.revolsys.record.RecordState;
 import com.revolsys.record.query.ColumnIndexes;
@@ -18,22 +17,23 @@ import com.revolsys.spring.resource.Resource;
 
 public class JdbcBlobFieldDefinition extends JdbcFieldDefinition {
   public JdbcBlobFieldDefinition(final String dbName, final String name, final int sqlType,
-    final int length, final boolean required, final String description,
+    final String dbDataType, final int length, final boolean required, final String description,
     final Map<String, Object> properties) {
-    super(dbName, name, DataTypes.BLOB, sqlType, length, 0, required, description, properties);
+    super(dbName, name, DataTypes.BLOB, sqlType, dbDataType, length, 0, required, description,
+      properties);
   }
 
   @Override
   public JdbcBlobFieldDefinition clone() {
     final JdbcBlobFieldDefinition clone = new JdbcBlobFieldDefinition(getDbName(), getName(),
-      getSqlType(), getLength(), isRequired(), getDescription(), getProperties());
+      getSqlType(), getDbDataType(), getLength(), isRequired(), getDescription(), getProperties());
     postClone(clone);
     return clone;
   }
 
   @Override
   public Object getValueFromResultSet(final RecordDefinition recordDefinition,
-    final ResultSet resultSet, final ColumnIndexes indexes, final boolean internStrings)
+    int fieldIndex, final ResultSet resultSet, final ColumnIndexes indexes, final boolean internStrings)
     throws SQLException {
     final Blob blob = resultSet.getBlob(indexes.incrementAndGet());
     return toFieldValue(blob);

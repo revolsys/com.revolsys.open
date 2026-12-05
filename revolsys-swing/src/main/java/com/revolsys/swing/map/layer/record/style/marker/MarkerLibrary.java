@@ -7,11 +7,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.jeometry.common.logging.Logs;
-
+import com.revolsys.collection.json.JsonObject;
 import com.revolsys.io.map.MapObjectFactory;
 import com.revolsys.io.map.MapObjectFactoryRegistry;
-import com.revolsys.record.io.format.json.JsonObject;
+import com.revolsys.logging.Logs;
 import com.revolsys.util.Property;
 
 public class MarkerLibrary extends MarkerGroup {
@@ -28,15 +27,9 @@ public class MarkerLibrary extends MarkerGroup {
   }
 
   public static void factoryInit() {
-    MapObjectFactoryRegistry.newFactory("markerLibrary", config -> {
-      return new MarkerLibrary(config);
-    });
-    MapObjectFactoryRegistry.newFactory("markerGroup", config -> {
-      return new MarkerGroup(config);
-    });
-    MapObjectFactoryRegistry.newFactory("markerSvg", config -> {
-      return new SvgMarker(config);
-    });
+    MapObjectFactoryRegistry.newFactory("markerLibrary", MarkerLibrary::new);
+    MapObjectFactoryRegistry.newFactory("markerGroup", MarkerGroup::new);
+    MapObjectFactoryRegistry.newFactory("markerSvg", SvgMarker::new);
   }
 
   public static Marker findMarker(final String name) {

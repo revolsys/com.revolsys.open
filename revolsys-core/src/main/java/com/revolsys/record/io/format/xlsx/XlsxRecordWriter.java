@@ -6,6 +6,8 @@ import java.io.OutputStream;
 import java.util.Collections;
 import java.util.List;
 
+import jakarta.xml.bind.JAXBException;
+
 import org.docx4j.jaxb.NamespacePrefixMapperUtils;
 import org.docx4j.openpackaging.exceptions.Docx4JException;
 import org.docx4j.openpackaging.io3.Save;
@@ -14,9 +16,6 @@ import org.docx4j.openpackaging.parts.DocPropsCustomPart;
 import org.docx4j.openpackaging.parts.PartName;
 import org.docx4j.openpackaging.parts.SpreadsheetML.TablePart;
 import org.docx4j.openpackaging.parts.SpreadsheetML.WorksheetPart;
-import org.jeometry.common.exception.Exceptions;
-import org.jeometry.common.logging.Logs;
-import org.jeometry.common.number.Doubles;
 import org.xlsx4j.jaxb.Context;
 import org.xlsx4j.sml.CTAutoFilter;
 import org.xlsx4j.sml.CTRst;
@@ -34,16 +33,17 @@ import org.xlsx4j.sml.STCellType;
 import org.xlsx4j.sml.SheetData;
 import org.xlsx4j.sml.Worksheet;
 
+import com.revolsys.exception.Exceptions;
 import com.revolsys.geometry.model.GeometryFactory;
 import com.revolsys.io.AbstractRecordWriter;
-import com.revolsys.io.FileUtil;
+import com.revolsys.logging.Logs;
+import com.revolsys.number.Doubles;
 import com.revolsys.record.Record;
 import com.revolsys.record.schema.FieldDefinition;
 import com.revolsys.record.schema.RecordDefinition;
 import com.revolsys.record.schema.RecordDefinitionProxy;
 import com.revolsys.spring.resource.Resource;
-
-import jakarta.xml.bind.JAXBException;
+import com.revolsys.util.BaseCloseable;
 
 public class XlsxRecordWriter extends AbstractRecordWriter {
   private static final ObjectFactory smlObjectFactory = Context.getsmlObjectFactory();
@@ -119,7 +119,7 @@ public class XlsxRecordWriter extends AbstractRecordWriter {
       if (name == null) {
         name = "Sheet1";
       } else {
-        name = name.trim();
+        name = name.strip();
         if (name.length() == 0) {
           name = "Sheet1";
         } else if (name.length() > 30) {
@@ -140,7 +140,7 @@ public class XlsxRecordWriter extends AbstractRecordWriter {
       this.sheetRows = this.sheetData.getRow();
 
     } catch (final Docx4JException | JAXBException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -246,9 +246,9 @@ public class XlsxRecordWriter extends AbstractRecordWriter {
         } catch (final IOException e) {
         }
       } catch (final Docx4JException e) {
-        throw Exceptions.wrap(e);
+        throw Exceptions.toRuntimeException(e);
       } finally {
-        FileUtil.closeSilent(this.out);
+        BaseCloseable.closeSilent(this.out);
         this.out = null;
         this.sheet = null;
         this.sheetData = null;

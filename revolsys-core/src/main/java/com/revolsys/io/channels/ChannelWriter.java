@@ -7,15 +7,15 @@ import java.nio.ByteOrder;
 import java.nio.channels.Channels;
 import java.nio.channels.SeekableByteChannel;
 import java.nio.channels.WritableByteChannel;
+import java.nio.charset.StandardCharsets;
 import java.util.zip.GZIPOutputStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
-import org.jeometry.common.exception.Exceptions;
-
-import com.revolsys.io.BaseCloseable;
+import com.revolsys.exception.Exceptions;
 import com.revolsys.io.EndOfFileException;
 import com.revolsys.spring.resource.Resource;
+import com.revolsys.util.BaseCloseable;
 
 public class ChannelWriter extends AbstractChannelWriter implements BaseCloseable {
   public static ChannelWriter newChannelWriter(final Object source) {
@@ -37,7 +37,7 @@ public class ChannelWriter extends AbstractChannelWriter implements BaseCloseabl
       try {
         final OutputStream bufferedOut = resource.newBufferedOutputStream();
         final String fileName = resource.getBaseName();
-        final ZipOutputStream zipOut = new ZipOutputStream(bufferedOut);
+        final ZipOutputStream zipOut = new ZipOutputStream(bufferedOut, StandardCharsets.UTF_8);
         final ZipEntry zipEntry = new ZipEntry(fileName);
         zipOut.putNextEntry(zipEntry);
         final WritableByteChannel channel = Channels.newChannel(zipOut);
@@ -173,7 +173,7 @@ public class ChannelWriter extends AbstractChannelWriter implements BaseCloseabl
         try {
           channel.close();
         } catch (final IOException e) {
-          throw Exceptions.wrap(e);
+          throw Exceptions.toRuntimeException(e);
         }
       }
     }
@@ -189,7 +189,7 @@ public class ChannelWriter extends AbstractChannelWriter implements BaseCloseabl
       try {
         return channel.position() + this.buffer.position();
       } catch (final IOException e) {
-        throw Exceptions.wrap(e);
+        throw Exceptions.toRuntimeException(e);
       }
     }
     return -1;
@@ -207,7 +207,7 @@ public class ChannelWriter extends AbstractChannelWriter implements BaseCloseabl
         throw new IllegalArgumentException("Not supported");
       }
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -221,7 +221,7 @@ public class ChannelWriter extends AbstractChannelWriter implements BaseCloseabl
         throw new IllegalArgumentException("Not supported");
       }
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -245,7 +245,7 @@ public class ChannelWriter extends AbstractChannelWriter implements BaseCloseabl
         this.available = this.capacity;
       }
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 }

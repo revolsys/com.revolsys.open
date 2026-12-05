@@ -36,9 +36,7 @@ import java.io.IOException;
 import java.io.StringWriter;
 import java.io.Writer;
 
-import org.jeometry.common.exception.Exceptions;
-import org.jeometry.common.number.Doubles;
-
+import com.revolsys.exception.Exceptions;
 import com.revolsys.geometry.model.Geometry;
 import com.revolsys.geometry.model.LineString;
 import com.revolsys.geometry.model.Lineal;
@@ -47,6 +45,7 @@ import com.revolsys.geometry.model.Point;
 import com.revolsys.geometry.model.Polygon;
 import com.revolsys.geometry.model.Polygonal;
 import com.revolsys.geometry.model.Punctual;
+import com.revolsys.number.Doubles;
 
 public class EWktWriter {
 
@@ -190,7 +189,7 @@ public class EWktWriter {
           writer.write(';');
         }
       } catch (final IOException e) {
-        throw Exceptions.wrap(e);
+        throw Exceptions.toRuntimeException(e);
       }
 
       write(writer, geometry);
@@ -236,7 +235,7 @@ public class EWktWriter {
     try {
       write(out, lineal, axisCount);
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -265,7 +264,7 @@ public class EWktWriter {
     try {
       write(out, line, axisCount);
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -285,7 +284,7 @@ public class EWktWriter {
     try {
       write(out, line, axisCount);
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -314,7 +313,7 @@ public class EWktWriter {
     try {
       write(out, point, axisCount);
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -335,7 +334,7 @@ public class EWktWriter {
     try {
       write(out, polygon, axisCount);
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -354,7 +353,7 @@ public class EWktWriter {
     try {
       write(out, polygonal, axisCount);
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -382,7 +381,7 @@ public class EWktWriter {
     try {
       write(out, punctual, axisCount);
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -480,7 +479,7 @@ public class EWktWriter {
     try {
       writeCCWGeometryCollection(out, multiGeometry, axisCount);
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -507,7 +506,7 @@ public class EWktWriter {
     try {
       writeCCWPolygon(out, polygon, axisCount);
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -526,7 +525,7 @@ public class EWktWriter {
     try {
       writeCCWPolygonal(out, polygonal, axisCount);
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -608,7 +607,7 @@ public class EWktWriter {
     try {
       writeGeometryCollection(out, multiGeometry, axisCount);
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 

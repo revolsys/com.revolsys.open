@@ -14,33 +14,31 @@ import java.util.Set;
 
 import jakarta.annotation.PreDestroy;
 
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.io.PathName;
-import org.jeometry.common.logging.Logs;
-
 import com.revolsys.collection.CollectionUtil;
+import com.revolsys.collection.json.JsonObject;
+import com.revolsys.collection.json.JsonObjectHash;
+import com.revolsys.collection.list.ListEx;
 import com.revolsys.collection.list.Lists;
 import com.revolsys.collection.map.Maps;
 import com.revolsys.collection.set.Sets;
+import com.revolsys.data.type.DataType;
 import com.revolsys.geometry.model.BoundingBox;
 import com.revolsys.geometry.model.ClockDirection;
 import com.revolsys.geometry.model.Geometry;
 import com.revolsys.geometry.model.GeometryDataTypes;
 import com.revolsys.geometry.model.GeometryFactory;
+import com.revolsys.io.PathName;
 import com.revolsys.io.map.MapObjectFactory;
+import com.revolsys.logging.Logs;
+import com.revolsys.parallel.ReentrantLockEx;
 import com.revolsys.record.ArrayRecord;
 import com.revolsys.record.Record;
 import com.revolsys.record.RecordFactory;
 import com.revolsys.record.code.CodeTable;
-import com.revolsys.record.io.format.json.JsonObject;
-import com.revolsys.record.io.format.json.JsonObjectHash;
 import com.revolsys.record.property.RecordDefinitionProperty;
 import com.revolsys.record.property.ValueRecordDefinitionProperty;
+import com.revolsys.record.query.Column;
 import com.revolsys.record.query.ColumnReference;
-
-import reactor.core.publisher.Mono;
-import reactor.core.publisher.Sinks;
-import reactor.core.publisher.Sinks.One;
 
 public class RecordDefinitionImpl extends AbstractRecordStoreSchemaElement
   implements RecordDefinition {
@@ -74,11 +72,11 @@ public class RecordDefinitionImpl extends AbstractRecordStoreSchemaElement
 
   private final Map<String, FieldDefinition> fieldMap = new HashMap<>();
 
-  private List<String> fieldNames = Collections.emptyList();
+  private ListEx<String> fieldNames = Lists.empty();
 
   private Set<String> fieldNamesSet = Collections.emptySet();
 
-  private List<FieldDefinition> fields = Collections.emptyList();
+  private ListEx<FieldDefinition> fields = ListEx.empty();
 
   /** The index of the primary geometry field. */
   private int geometryFieldDefinitionIndex = -1;
@@ -113,7 +111,7 @@ public class RecordDefinitionImpl extends AbstractRecordStoreSchemaElement
   private final List<String> idFieldDefinitionNamesUnmod = Collections
     .unmodifiableList(this.idFieldDefinitionNames);
 
-  private final List<FieldDefinition> internalFields = new ArrayList<>();
+  private final ListEx<FieldDefinition> internalFields = Lists.newArray();
 
   private RecordDefinitionFactory recordDefinitionFactory;
 
@@ -128,10 +126,7 @@ public class RecordDefinitionImpl extends AbstractRecordStoreSchemaElement
 
   private GeometryFactory geometryFactory;
 
-  private final One<CodeTable> codeTableSink = Sinks.<CodeTable> one();
-
-  private final Mono<CodeTable> codeTable$ = this.codeTableSink.asMono()
-    .flatMap(codeTable -> codeTable.refreshIfNeeded$().thenReturn(codeTable));
+  private final ReentrantLockEx lock = new ReentrantLockEx();
 
   public RecordDefinitionImpl() {
     super(null, (PathName)null);
@@ -191,11 +186,13 @@ public class RecordDefinitionImpl extends AbstractRecordStoreSchemaElement
   }
 
   public RecordDefinitionImpl(final RecordDefinition recordDefinition) {
-    this(recordDefinition.getPathName(), recordDefinition.getProperties(),
-      recordDefinition.getFields());
+    this(
+      recordDefinition.getPathName(),
+        recordDefinition.getProperties(),
+        recordDefinition.getFields());
     setPolygonRingDirection(recordDefinition.getPolygonRingDirection());
     setIdFieldIndex(recordDefinition.getIdFieldIndex());
-    setCodeTable(recordDefinition.getCodeTable());
+    this.codeTable = recordDefinition.getCodeTable();
   }
 
   public RecordDefinitionImpl(final RecordStoreSchema schema) {
@@ -246,52 +243,55 @@ public class RecordDefinitionImpl extends AbstractRecordStoreSchemaElement
     return this;
   }
 
-  public synchronized void addField(final FieldDefinition field) {
-    final int index = this.fieldNames.size();
-    final String name = field.getName();
-    String lowerName;
-    if (name == null) {
-      lowerName = null;
-    } else {
-      lowerName = name.toLowerCase();
-    }
+  public void addField(final FieldDefinition field) {
+    try (
+      var l = this.lock.lockX()) {
+      final int index = this.fieldNames.size();
+      final String name = field.getName();
+      String lowerName;
+      if (name == null) {
+        lowerName = null;
+      } else {
+        lowerName = name.toLowerCase();
+      }
 
-    final int fieldIndex = this.internalFields.size();
-    this.internalFieldNames.add(name);
-    this.fieldNames = Lists.unmodifiable(this.internalFieldNames);
-    this.fieldNamesSet = Sets.unmodifiableLinked(this.internalFieldNames);
-    this.internalFields.add(field);
-    this.fields = Lists.unmodifiable(this.internalFields);
-    this.fieldMap.put(name, field);
-    this.fieldMap.put(lowerName, field);
-    this.fieldIdMap.put(name, fieldIndex);
-    this.fieldIdMap.put(lowerName, fieldIndex);
-    final DataType dataType = field.getDataType();
-    if (dataType == null) {
-      Logs.debug(this, field.toString());
-    } else {
-      final Class<?> dataClass = dataType.getJavaClass();
-      if (Geometry.class.isAssignableFrom(dataClass)) {
-        this.geometryFieldDefinitionIndexes.add(index);
-        this.geometryFieldDefinitionNames.add(name);
-        GeometryFactory geometryFactory = field.getGeometryFactory();
-        if (geometryFactory == null && this.geometryFactory != null) {
-          geometryFactory = this.geometryFactory;
-          field.setGeometryFactory(geometryFactory);
-        }
-        if (this.geometryFieldDefinitionIndex == -1) {
-          this.geometryFieldDefinitionIndex = index;
-          if (this.geometryFactory == null) {
-            this.geometryFactory = geometryFactory;
+      final int fieldIndex = this.internalFields.size();
+      this.internalFieldNames.add(name);
+      this.fieldNames = Lists.unmodifiable(this.internalFieldNames);
+      this.fieldNamesSet = Sets.unmodifiableLinked(this.internalFieldNames);
+      this.internalFields.add(field);
+      this.fields = Lists.unmodifiable(this.internalFields);
+      this.fieldMap.put(name, field);
+      this.fieldMap.put(lowerName, field);
+      this.fieldIdMap.put(name, fieldIndex);
+      this.fieldIdMap.put(lowerName, fieldIndex);
+      final DataType dataType = field.getDataType();
+      if (dataType == null) {
+        Logs.debug(this, field.toString());
+      } else {
+        final Class<?> dataClass = dataType.getJavaClass();
+        if (Geometry.class.isAssignableFrom(dataClass)) {
+          this.geometryFieldDefinitionIndexes.add(index);
+          this.geometryFieldDefinitionNames.add(name);
+          GeometryFactory geometryFactory = field.getGeometryFactory();
+          if (geometryFactory == null && this.geometryFactory != null) {
+            geometryFactory = this.geometryFactory;
+            field.setGeometryFactory(geometryFactory);
           }
+          if (this.geometryFieldDefinitionIndex == -1) {
+            this.geometryFieldDefinitionIndex = index;
+            if (this.geometryFactory == null) {
+              this.geometryFactory = geometryFactory;
+            }
 
+          }
         }
       }
+      field.setIndex(index);
+      field.setRecordDefinition(this);
+      final CodeTable codeTable = field.getCodeTable();
+      addFieldCodeTable(name, codeTable);
     }
-    field.setIndex(index);
-    field.setRecordDefinition(this);
-    final CodeTable codeTable = field.getCodeTable();
-    addFieldCodeTable(name, codeTable);
   }
 
   /**
@@ -393,14 +393,6 @@ public class RecordDefinitionImpl extends AbstractRecordStoreSchemaElement
     }
   }
 
-  @SuppressWarnings({
-    "unchecked", "rawtypes"
-  })
-  @Override
-  public <CT extends CodeTable> Mono<CT> codeTable$() {
-    return (Mono)this.codeTable$;
-  }
-
   @Override
   public void deleteRecord(final Record record) {
     final RecordStore recordStore = getRecordStore();
@@ -463,7 +455,8 @@ public class RecordDefinitionImpl extends AbstractRecordStoreSchemaElement
           return codeTable;
         }
       }
-      codeTable = this.codeTableByFieldNameMap.get(fieldName.toString().toUpperCase());
+      codeTable = this.codeTableByFieldNameMap.get(fieldName.toString()
+        .toUpperCase());
       if (codeTable == null && recordStore != null) {
         codeTable = recordStore.getCodeTableByFieldName(fieldName);
       }
@@ -491,7 +484,7 @@ public class RecordDefinitionImpl extends AbstractRecordStoreSchemaElement
         final String lowerName = nameString.toLowerCase();
         field = this.fieldMap.get(lowerName);
         if (field == null) {
-          throw new IllegalArgumentException("Column not found: " + getName() + "." + nameString);
+          return new Column(name);
         }
       }
       return field;
@@ -513,6 +506,7 @@ public class RecordDefinitionImpl extends AbstractRecordStoreSchemaElement
     return this.defaultValues;
   }
 
+  @Override
   public String getDescription() {
     return this.description;
   }
@@ -610,7 +604,7 @@ public class RecordDefinitionImpl extends AbstractRecordStoreSchemaElement
   }
 
   @Override
-  public List<String> getFieldNames() {
+  public ListEx<String> getFieldNames() {
     return this.fieldNames;
   }
 
@@ -620,7 +614,7 @@ public class RecordDefinitionImpl extends AbstractRecordStoreSchemaElement
   }
 
   @Override
-  public List<FieldDefinition> getFields() {
+  public ListEx<FieldDefinition> getFields() {
     return this.fields;
   }
 
@@ -709,7 +703,8 @@ public class RecordDefinitionImpl extends AbstractRecordStoreSchemaElement
       if (dataType.equals(GeometryDataTypes.GEOMETRY_COLLECTION)) {
         return "table_geometry";
       } else {
-        return "table_" + dataType.toString().toLowerCase();
+        return "table_" + dataType.toString()
+          .toLowerCase();
       }
     }
   }
@@ -905,7 +900,6 @@ public class RecordDefinitionImpl extends AbstractRecordStoreSchemaElement
 
   public void setCodeTable(final CodeTable codeTable) {
     this.codeTable = codeTable;
-    this.codeTableSink.tryEmitValue(codeTable);
   }
 
   public void setCodeTableByFieldNameMap(final Map<String, CodeTable> codeTableByFieldNameMap) {

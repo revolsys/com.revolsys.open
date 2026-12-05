@@ -1,40 +1,39 @@
 package com.revolsys.record.schema;
 
-import java.io.IOException;
 import java.lang.ref.Reference;
 import java.lang.ref.WeakReference;
 import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
-import java.util.function.Consumer;
-
-import org.jeometry.common.compare.NumericComparator;
-import org.jeometry.common.data.identifier.Identifier;
-import org.jeometry.common.data.type.CollectionDataType;
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.data.type.DataTypeProxy;
-import org.jeometry.common.data.type.DataTypes;
-import org.jeometry.common.exception.Exceptions;
+import java.util.function.Function;
 
 import com.revolsys.beans.ObjectPropertyException;
+import com.revolsys.collection.json.JsonObject;
+import com.revolsys.collection.json.JsonObjectHash;
 import com.revolsys.collection.map.MapEx;
 import com.revolsys.collection.map.Maps;
+import com.revolsys.comparator.NumericComparator;
+import com.revolsys.data.identifier.Code;
+import com.revolsys.data.identifier.Identifier;
+import com.revolsys.data.type.CollectionDataType;
+import com.revolsys.data.type.DataType;
+import com.revolsys.data.type.DataTypeProxy;
+import com.revolsys.data.type.DataTypes;
 import com.revolsys.geometry.model.Geometry;
 import com.revolsys.geometry.model.GeometryFactory;
 import com.revolsys.geometry.operation.valid.IsValidOp;
-import com.revolsys.io.map.MapSerializer;
+import com.revolsys.io.MapSerializer;
 import com.revolsys.properties.BaseObjectWithProperties;
 import com.revolsys.record.Record;
 import com.revolsys.record.RecordState;
 import com.revolsys.record.code.CodeTable;
-import com.revolsys.record.code.CodeTableEntry;
-import com.revolsys.record.io.format.json.JsonObject;
-import com.revolsys.record.io.format.json.JsonObjectHash;
 import com.revolsys.record.query.ColumnReference;
-import com.revolsys.record.query.Query;
+import com.revolsys.record.query.QueryStatement;
+import com.revolsys.record.query.SqlAppendable;
 import com.revolsys.record.query.TableReference;
 import com.revolsys.util.BaseCloneable;
 import com.revolsys.util.CaseConverter;
@@ -93,6 +92,8 @@ public class FieldDefinition extends BaseObjectWithProperties implements CharSeq
   private DataType type = DataTypes.STRING;
 
   private boolean generated;
+
+  private Function<Object, Object> valueConverter;
 
   public FieldDefinition() {
   }
@@ -309,56 +310,36 @@ public class FieldDefinition extends BaseObjectWithProperties implements CharSeq
     this.allowedValues.put(value, text);
   }
 
-  public void appendColumnName(final Appendable sql) {
-    try {
-      sql.append(this.name);
-    } catch (final IOException e) {
-      Exceptions.throwUncheckedException(e);
-    }
+  @Override
+  public void appendColumnName(final SqlAppendable sql) {
+    sql.append(this.name);
   }
 
-  public void appendColumnName(final Appendable sql, final boolean quoteName) {
-    try {
-      if (quoteName) {
-        sql.append('"');
-      }
-      sql.append(this.name);
-      if (quoteName) {
-        sql.append('"');
-      }
-    } catch (final IOException e) {
-      Exceptions.throwUncheckedException(e);
+  public void appendColumnName(final SqlAppendable sql, final boolean quoteName) {
+    if (quoteName) {
+      sql.append('"');
     }
-  }
-
-  public void appendColumnName(final Appendable sql, final String tablePrefix) {
-    try {
-      if (tablePrefix != null) {
-        sql.append(tablePrefix);
-        sql.append(".");
-      }
-      appendColumnName(sql);
-    } catch (final IOException e) {
-      Exceptions.throwUncheckedException(e);
+    sql.append(this.name);
+    if (quoteName) {
+      sql.append('"');
     }
   }
 
   @Override
-  public void appendDefaultSelect(final Query query, final RecordStore recordStore,
-    final Appendable sql) {
-    appendName(sql);
+  public void appendColumnPrefix(final SqlAppendable string) {
+    RecordDefinitionProxy.super.appendColumnPrefix(string);
   }
 
   @Override
-  public void appendDefaultSql(final Query query, final RecordStore recordStore,
-    final Appendable sql) {
-    appendName(sql);
+  public void appendDefaultSelect(final QueryStatement statement, final RecordStore recordStore,
+    final SqlAppendable sql) {
+    appendColumnNameWithPrefix(sql);
   }
 
   @Override
-  public void appendName(final Appendable sql) {
-    final String tableAlias = getTableAlias();
-    appendColumnName(sql, tableAlias);
+  public void appendDefaultSql(final QueryStatement statement, final RecordStore recordStore,
+    final SqlAppendable sql) {
+    appendColumnNameWithPrefix(sql);
   }
 
   public void appendType(final StringBuilder string) {
@@ -425,6 +406,11 @@ public class FieldDefinition extends BaseObjectWithProperties implements CharSeq
       }
     }
     return (V)value;
+  }
+
+  @Override
+  public ColumnReference getColumn(final CharSequence name) {
+    return RecordDefinitionProxy.super.getColumn(name);
   }
 
   /**
@@ -531,7 +517,8 @@ public class FieldDefinition extends BaseObjectWithProperties implements CharSeq
     } else if (CharSequence.class.isAssignableFrom(getTypeClass())) {
       typeName = "CHARACTER";
     } else {
-      typeName = this.type.getName().toUpperCase();
+      typeName = this.type.getName()
+        .toUpperCase();
     }
     string.append(typeName);
     if (this.length > 0) {
@@ -557,6 +544,7 @@ public class FieldDefinition extends BaseObjectWithProperties implements CharSeq
     return getRecordDefinition();
   }
 
+  @Override
   public String getTableAlias() {
     final RecordDefinition recordDefinition = getRecordDefinition();
     if (recordDefinition == null) {
@@ -796,12 +784,39 @@ public class FieldDefinition extends BaseObjectWithProperties implements CharSeq
     return this.name.subSequence(beginIndex, endIndex);
   }
 
-  public String toCodeString(Consumer<CodeTableEntry> callback, final Object value) {
-    return CodeTable.toCodeString(callback, this.codeTable, this.type, value);
-  }
-
   public String toCodeString(final Object value) {
-    return toCodeString(null, value);
+    if (value == null) {
+      return null;
+    } else if (this.codeTable == null) {
+      if (value instanceof String) {
+        final String string = (String)value;
+        if (!Property.hasValue(string)) {
+          return null;
+        }
+      }
+      return this.type.toString(value);
+    } else {
+      final List<Object> values = this.codeTable.getValues(Identifier.newIdentifier(value));
+      if (values == null || values.isEmpty()) {
+        return this.type.toString(value);
+      } else if (values.size() == 1) {
+        final Object codeValue = values.get(0);
+        if (codeValue instanceof Code) {
+          return ((Code)codeValue).getDescription();
+        } else if (codeValue instanceof String) {
+          final String string = (String)codeValue;
+          if (Property.hasValue(string)) {
+            return string;
+          } else {
+            return null;
+          }
+        } else {
+          return DataTypes.toString(codeValue);
+        }
+      } else {
+        return Strings.toString(values);
+      }
+    }
   }
 
   @Override
@@ -882,12 +897,11 @@ public class FieldDefinition extends BaseObjectWithProperties implements CharSeq
           }
         }
 
-        V fieldValue = this.type.toObject(value);
-        if (fieldValue instanceof Geometry && this.geometryFactory != null) {
-          final Geometry geometry = (Geometry)fieldValue;
-          fieldValue = (V)this.geometryFactory.geometry(geometry);
+        if (this.valueConverter == null) {
+          return this.type.toObject(value);
+        } else {
+          return (V)this.valueConverter.apply(value);
         }
-        return fieldValue;
       } catch (final IllegalArgumentException e) {
         throw e;
       } catch (final Error e) {
@@ -1068,5 +1082,14 @@ public class FieldDefinition extends BaseObjectWithProperties implements CharSeq
     } catch (final Throwable e) {
       throw new ObjectPropertyException(record, fieldName, e.getMessage(), e);
     }
+  }
+
+  public Function<Object, Object> valueConverter() {
+    return this.valueConverter;
+  }
+
+  public FieldDefinition valueConverter(final Function<Object, Object> valueConverter) {
+    this.valueConverter = valueConverter;
+    return this;
   }
 }

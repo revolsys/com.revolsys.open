@@ -42,19 +42,18 @@ import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.tree.TreePath;
 
-import org.jeometry.common.data.type.DataTypes;
-import org.jeometry.common.logging.Logs;
-
 import com.revolsys.collection.map.MapEx;
 import com.revolsys.collection.set.Sets;
 import com.revolsys.connection.file.FileConnectionManager;
 import com.revolsys.connection.file.FolderConnectionRegistry;
+import com.revolsys.data.type.DataTypes;
 import com.revolsys.geometry.model.BoundingBox;
 import com.revolsys.geometry.model.GeometryFactory;
 import com.revolsys.geometry.util.RectangleUtil;
 import com.revolsys.io.FileUtil;
 import com.revolsys.io.file.Paths;
 import com.revolsys.io.filter.FileNameExtensionFilter;
+import com.revolsys.logging.Logs;
 import com.revolsys.process.JavaProcess;
 import com.revolsys.raster.GeoreferencedImageWriterFactory;
 import com.revolsys.record.io.RecordStoreConnectionManager;
@@ -112,7 +111,7 @@ public class ProjectFrame extends BaseFrame {
     PREFERENCE_PROJECT, "recentProject");
 
   private static final PreferenceKey PREFERENCE_RECENT_PROJECTS = new PreferenceKey(
-    PREFERENCE_PROJECT, "recentProjects", DataTypes.LIST, new ArrayList<String>());
+    PREFERENCE_PROJECT, "recentProjects", DataTypes.LIST, new ArrayList<>());
 
   private static final String BOTTOM_TAB = "INTERNAL_bottomTab";
 
@@ -335,11 +334,10 @@ public class ProjectFrame extends BaseFrame {
    */
   public void addActionAltAndMap(final String actionKey, final Runnable action, final int keyCode) {
     final JRootPane component = getRootPane();
-    KeyStroke altKeyStroke = KeyStroke.getKeyStroke(keyCode, KeyEvent.ALT_DOWN_MASK);
-    RunnableAction.addAction(component, actionKey, action,
-      altKeyStroke);
-    MapPanel mapPanel = getMapPanel();
-    KeyStroke keyStroke = KeyStroke.getKeyStroke(keyCode, 0);
+    final KeyStroke altKeyStroke = KeyStroke.getKeyStroke(keyCode, InputEvent.ALT_DOWN_MASK);
+    RunnableAction.addAction(component, actionKey, action, altKeyStroke);
+    final MapPanel mapPanel = getMapPanel();
+    final KeyStroke keyStroke = KeyStroke.getKeyStroke(keyCode, 0);
     RunnableAction.addAction(mapPanel, actionKey, action, keyStroke);
   }
 
@@ -414,7 +412,7 @@ public class ProjectFrame extends BaseFrame {
 
   protected void addBottomTabs(final DnDTabbedPane bottomTabs) {
     addBottomTabsTasks();
-    LoggingTableModel.addNewTabPane(bottomTabs);
+    LoggingTableModel.addNewTabPane(bottomTabs, true);
   }
 
   protected void addBottomTabsTasks() {
@@ -750,12 +748,12 @@ public class ProjectFrame extends BaseFrame {
 
   protected MapPanel newMapPanel() {
     this.mapPanel = new MapPanel(this, this.preferences, this.project);
-    mapPanel.initUi();
+    this.mapPanel.initUi();
     if (OS.isMac()) {
       // Make border on right/bottom to match the JTabbedPane UI on a mac
-      mapPanel.setBorder(BorderFactory.createEmptyBorder(0, 0, 9, 9));
+      this.mapPanel.setBorder(BorderFactory.createEmptyBorder(0, 0, 9, 9));
     }
-    return mapPanel;
+    return this.mapPanel;
   }
 
   @Override

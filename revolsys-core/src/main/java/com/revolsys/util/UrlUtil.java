@@ -36,13 +36,13 @@ import java.util.Map.Entry;
 import java.util.StringTokenizer;
 import java.util.regex.Pattern;
 
-import org.jeometry.common.data.type.DataTypes;
-import org.jeometry.common.exception.Exceptions;
-import org.jeometry.common.net.UrlProxy;
-
+import com.revolsys.collection.json.JsonObject;
 import com.revolsys.collection.map.MapEx;
+import com.revolsys.data.type.DataTypes;
+import com.revolsys.exception.Exceptions;
 import com.revolsys.io.FileUtil;
-import com.revolsys.record.io.format.json.JsonObject;
+import com.revolsys.io.IoUtil;
+import com.revolsys.net.UrlProxy;
 import com.revolsys.spring.resource.Resource;
 
 /**
@@ -107,7 +107,7 @@ public final class UrlUtil {
     if (path == null || path.length() == 0) {
       return uri;
     } else {
-      final String originalPath = uri.getPath();
+      final String originalPath = uri.getRawPath();
       final String newPath = appendPath(originalPath, path);
       return uri.resolve(newPath);
     }
@@ -141,7 +141,7 @@ public final class UrlUtil {
             final Collection<?> values = (Collection<?>)value;
             for (final Object childValue : values) {
               if (childValue != null) {
-                if (first == true) {
+                if (first) {
                   first = false;
                 } else {
                   query.append('&');
@@ -183,7 +183,7 @@ public final class UrlUtil {
         final Collection<?> values = (Collection<?>)value;
         for (final Object childValue : values) {
           if (childValue != null) {
-            if (first == true) {
+            if (first) {
               first = false;
             } else {
               query.append('&');
@@ -250,7 +250,7 @@ public final class UrlUtil {
     try {
       final URL url = UrlUtil.getUrl(urlString);
       final InputStream in = url.openStream();
-      return FileUtil.getString(in);
+      return IoUtil.getString(in);
     } catch (final IOException e) {
       throw new RuntimeException("Unable to read " + urlString, e);
     }
@@ -351,8 +351,8 @@ public final class UrlUtil {
         final int equalsIndex = part.indexOf("=");
         if (equalsIndex > -1) {
           final String name = part.substring(0, equalsIndex);
-          final String value = percentDecode(
-            part.substring(equalsIndex + 1).replaceAll("\\+", " "));
+          final String value = percentDecode(part.substring(equalsIndex + 1)
+            .replaceAll("\\+", " "));
           if (map.containsKey(name)) {
             final Object existingValue = map.get(name);
             if (existingValue instanceof List) {
@@ -496,7 +496,8 @@ public final class UrlUtil {
   }
 
   public static boolean isValidEmail(final String email) {
-    return EMAIL_PATTERN.matcher(email).matches();
+    return EMAIL_PATTERN.matcher(email)
+      .matches();
   }
 
   public static Map<String, String> parseMatrixParams(final String matrixParams) {
@@ -636,7 +637,7 @@ public final class UrlUtil {
       final Path path = Paths.get(uri);
       return path.toFile();
     } catch (final URISyntaxException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -660,8 +661,8 @@ public final class UrlUtil {
         final String string = DataTypes.toString(value);
         return URI.create(string);
       }
-    } catch (final Throwable e) {
-      throw Exceptions.wrap(e);
+    } catch (final URISyntaxException | IOException e) {
+      throw Exceptions.toRuntimeException(e);
     }
   }
 

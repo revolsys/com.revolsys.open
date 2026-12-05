@@ -6,11 +6,11 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 
-import org.jeometry.common.exception.Exceptions;
-
-import com.revolsys.io.FileUtil;
+import com.revolsys.exception.Exceptions;
+import com.revolsys.io.IoUtil;
 import com.revolsys.spring.resource.PathResource;
 import com.revolsys.spring.resource.Resource;
+import com.revolsys.util.BaseCloseable;
 
 public class ResourceEndianOutput implements EndianOutput {
   private final File file;
@@ -36,17 +36,15 @@ public class ResourceEndianOutput implements EndianOutput {
   public void close() {
     try {
       this.out.close();
-    } catch (final Throwable e) {
-      throw Exceptions.wrap(e);
     } finally {
       if (!(this.resource instanceof PathResource)) {
         try {
-          FileUtil.copy(this.file, this.resourceOut);
+          IoUtil.copy(this.file, this.resourceOut);
           this.resourceOut.flush();
-        } catch (final Throwable e) {
-          throw Exceptions.wrap(e);
+        } catch (final IOException e) {
+          throw Exceptions.toRuntimeException(e);
         } finally {
-          FileUtil.closeSilent(this.resourceOut);
+          BaseCloseable.closeSilent(this.resourceOut);
           if (!(this.resource instanceof PathResource)) {
             this.file.delete();
           }

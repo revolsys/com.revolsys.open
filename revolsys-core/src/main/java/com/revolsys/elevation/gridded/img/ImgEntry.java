@@ -4,12 +4,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
-import org.jeometry.common.exception.Exceptions;
-
+import com.revolsys.collection.json.JsonObject;
+import com.revolsys.collection.json.JsonObjectHash;
 import com.revolsys.collection.map.MapEx;
-import com.revolsys.io.map.MapSerializer;
-import com.revolsys.record.io.format.json.JsonObject;
-import com.revolsys.record.io.format.json.JsonObjectHash;
+import com.revolsys.exception.Exceptions;
+import com.revolsys.io.MapSerializer;
 
 class ImgEntry implements MapEx, MapSerializer {
 
@@ -69,7 +68,7 @@ class ImgEntry implements MapEx, MapSerializer {
     try {
       return (MapEx)super.clone();
     } catch (final CloneNotSupportedException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -183,6 +182,11 @@ class ImgEntry implements MapEx, MapSerializer {
   public <T> T getValue(final CharSequence name) {
     final MapEx fieldValues = getFieldValues();
     return fieldValues.getValue(name);
+  }
+
+  @Override
+  public JsonObject toJson() {
+    return MapEx.super.toJson();
   }
 
   @Override

@@ -1,15 +1,18 @@
 package com.revolsys.net.http;
 
 import java.net.URI;
+import java.util.Arrays;
+import java.util.List;
 
+import org.apache.http.Header;
 import org.apache.http.HttpResponse;
 import org.apache.http.StatusLine;
 import org.apache.http.client.methods.HttpUriRequest;
 
-public class ApacheHttpException extends RuntimeException {
-  /**
-   *
-   */
+import com.revolsys.exception.ExceptionWithProperties;
+import com.revolsys.http.HttpRequestBuilder;
+
+public class ApacheHttpException extends ExceptionWithProperties {
   private static final long serialVersionUID = 1L;
 
   public static ApacheHttpException create(final HttpUriRequest request,
@@ -17,44 +20,49 @@ public class ApacheHttpException extends RuntimeException {
     final StatusLine statusLine = response.getStatusLine();
     String content;
     try {
-      content = ApacheHttp.getString(response);
+      content = HttpRequestBuilder.getString(response);
     } catch (final Exception e) {
       content = null;
     }
-    return new ApacheHttpException(request.getURI(), statusLine, content);
+    return new ApacheHttpException(request.getURI(), statusLine, content, response.getAllHeaders());
   }
 
-  private final int statusCode;
-
-  private final String reasonPhrase;
-
-  private final String content;
-
-  private final URI requestUri;
-
   public ApacheHttpException(final URI requestUri, final StatusLine statusLine,
-    final String content) {
-    super(requestUri + "\n" + statusLine + "\n" + content);
-    this.requestUri = requestUri;
-    this.statusCode = statusLine.getStatusCode();
-    this.reasonPhrase = statusLine.getReasonPhrase();
-    this.content = content;
+    final String content, final Header[] headers) {
+    super(statusLine.toString());
+    final var statusCode = statusLine.getStatusCode();
+    final var reasonPhrase = statusLine.getReasonPhrase();
+    property("uri", requestUri);
+    property("statusCode", statusCode);
+    property("statusMessage", reasonPhrase);
+    property("headers", Arrays.asList(headers));
+    property("content", content);
   }
 
   public String getContent() {
-    return this.content;
+    return property("content");
+  }
+
+  public String getHeader(final String name) {
+    for (final Header header : this.<List<Header>> property("headers")) {
+      if (header.getName()
+        .equalsIgnoreCase(name)) {
+        return header.getValue();
+      }
+    }
+    return null;
   }
 
   public String getReasonPhrase() {
-    return this.reasonPhrase;
+    return property("reasonPhrase");
   }
 
   public URI getRequestUri() {
-    return this.requestUri;
+    return property("uri");
   }
 
   public int getStatusCode() {
-    return this.statusCode;
+    return property("statusCode");
   }
 
 }

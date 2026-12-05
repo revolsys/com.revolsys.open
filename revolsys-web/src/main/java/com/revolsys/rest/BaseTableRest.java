@@ -5,13 +5,15 @@ import java.io.IOException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 
-import com.revolsys.record.io.format.json.JsonObject;
+import com.revolsys.record.Record;
 import com.revolsys.record.query.Query;
-import com.revolsys.record.schema.AbstractTableRecordStore;
 import com.revolsys.record.schema.TableRecordStoreConnection;
 
 public class BaseTableRest extends AbstractTableRecordRestController {
@@ -21,45 +23,38 @@ public class BaseTableRest extends AbstractTableRecordRestController {
   }
 
   @GetMapping("/app/api/{tableName}({id:[0-9]+})")
-  public void getRecordIntegral(
+  public ResponseEntity<Record> getRecordIntegral(
     @RequestAttribute("tableConnection") final TableRecordStoreConnection connection,
-    final HttpServletRequest request, final HttpServletResponse response,
-    @PathVariable final String tableName, @PathVariable() final String id) throws IOException {
-    getRecordString(connection, request, response, tableName, id);
+    @PathVariable final String tableName, @PathVariable final String id) {
+    return getRecordString(connection, tableName, id);
   }
 
   @GetMapping("/app/api/{tableName}('{id}')")
-  public void getRecordString(
+  public ResponseEntity<Record> getRecordString(
     @RequestAttribute("tableConnection") final TableRecordStoreConnection connection,
-    final HttpServletRequest request, final HttpServletResponse response,
-    @PathVariable final String tableName, @PathVariable() final String id) throws IOException {
-    final Query query = getTableRecordStore(connection, tableName).newQuery(connection)//
-      .andEqualId(id);
-    handleGetRecord(connection, request, response, query);
+    @PathVariable final String tableName, @PathVariable final String id) {
+    final var record = getTableRecordStore(connection, tableName).newQuery(connection)//
+      .andEqualId(id)
+      .getRecord();
+    return ResponseEntity.ofNullable(record);
   }
 
-  @GetMapping("/app/api/{tableName:[A-Za-z0-9_\\.]+}/$schema")
-  public void getSchema(
+  @GetMapping(path = "/app/api/{tableName:[A-Za-z0-9_\\\\.]+}")
+  public Query listRecords(
+    @RequestAttribute("tableConnection") final TableRecordStoreConnection connection,
+    final HttpServletRequest request, final HttpServletResponse response,
+    @PathVariable final String tableName) {
+    return newQuery(connection, request, tableName);
+  }
+
+  @PostMapping(path = "/app/api/{tableName:[A-Za-z0-9_\\\\.]+}", consumes = {
+    MediaType.APPLICATION_FORM_URLENCODED_VALUE
+  })
+  public void listRecordsPost(
     @RequestAttribute("tableConnection") final TableRecordStoreConnection connection,
     final HttpServletRequest request, final HttpServletResponse response,
     @PathVariable final String tableName) throws IOException {
-    final AbstractTableRecordStore recordStore = getTableRecordStore(connection, tableName);
-    responseSchema(response, recordStore);
-  }
-
-  @GetMapping("/app/api/{tableName:[A-Za-z0-9_\\.]+}")
-  public void listRecords(
-    @RequestAttribute("tableConnection") final TableRecordStoreConnection connection,
-    final HttpServletRequest request, final HttpServletResponse response,
-    @PathVariable final String tableName) throws IOException {
-    final Query query = newQuery(connection, request, tableName);
-    handleGetRecords(connection, request, response, query);
-  }
-
-  public void responseSchema(final HttpServletResponse response,
-    final AbstractTableRecordStore recordStore) throws IOException {
-    final JsonObject jsonSchema = recordStore.schemaToJson();
-    responseJson(response, jsonSchema);
+    listRecords(connection, request, response, tableName);
   }
 
 }

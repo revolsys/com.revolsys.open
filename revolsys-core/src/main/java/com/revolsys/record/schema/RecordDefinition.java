@@ -1,34 +1,34 @@
 package com.revolsys.record.schema;
 
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import org.jeometry.common.data.identifier.Identifier;
-import org.jeometry.common.data.identifier.ListIdentifier;
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.exception.Exceptions;
-import org.jeometry.common.io.PathName;
-
+import com.revolsys.collection.list.ListEx;
 import com.revolsys.collection.map.MapEx;
+import com.revolsys.data.identifier.Identifier;
+import com.revolsys.data.identifier.ListIdentifier;
+import com.revolsys.data.type.DataType;
 import com.revolsys.geometry.model.BoundingBox;
 import com.revolsys.geometry.model.ClockDirection;
 import com.revolsys.geometry.model.GeometryFactory;
 import com.revolsys.geometry.model.GeometryFactoryProxy;
-import com.revolsys.io.map.MapSerializer;
+import com.revolsys.io.MapSerializer;
+import com.revolsys.io.PathName;
 import com.revolsys.jdbc.JdbcUtils;
 import com.revolsys.record.Record;
 import com.revolsys.record.RecordFactory;
 import com.revolsys.record.code.CodeTable;
 import com.revolsys.record.property.RecordDefinitionProperty;
-import com.revolsys.record.query.Query;
+import com.revolsys.record.query.DeleteStatement;
+import com.revolsys.record.query.InsertStatement;
+import com.revolsys.record.query.QueryStatement;
 import com.revolsys.record.query.QueryValue;
+import com.revolsys.record.query.SqlAppendable;
 import com.revolsys.record.query.TableReference;
+import com.revolsys.record.query.UpdateStatement;
 import com.revolsys.util.CaseConverter;
-
-import reactor.core.publisher.Mono;
 
 public interface RecordDefinition extends Cloneable, GeometryFactoryProxy, RecordStoreSchemaElement,
   MapSerializer, RecordDefinitionProxy, RecordFactory<Record>, TableReference {
@@ -59,39 +59,42 @@ public interface RecordDefinition extends Cloneable, GeometryFactoryProxy, Recor
   void addProperty(RecordDefinitionProperty property);
 
   @Override
-  default void appendQueryValue(final Query query, final StringBuilder sql,
+  default void appendQueryValue(final QueryStatement statement, final SqlAppendable sql,
     final QueryValue queryValue) {
     final RecordStore recordStore = getRecordStore();
-    queryValue.appendSql(query, recordStore, sql);
+    queryValue.appendSql(statement, recordStore, sql);
   }
 
   @Override
-  default void appendSelect(final Query query, final Appendable sql, final QueryValue queryValue) {
+  default void appendSelect(final QueryStatement statement, final SqlAppendable sql,
+    final QueryValue queryValue) {
     final RecordStore recordStore = getRecordStore();
-    queryValue.appendSelect(query, recordStore, sql);
+    queryValue.appendSelect(statement, recordStore, sql);
   }
 
   @Override
-  default void appendSelectAll(final Query query, final Appendable sql) {
-    try {
-      boolean first = true;
-      for (final FieldDefinition field : getFields()) {
-        if (first) {
-          first = false;
-        } else {
-          sql.append(", ");
-        }
-        final RecordStore recordStore = getRecordStore();
-        field.appendSelect(query, recordStore, sql);
+  default void appendSelectAll(final QueryStatement statement, final SqlAppendable sql) {
+    boolean first = true;
+    for (final FieldDefinition field : getFields()) {
+      if (first) {
+        first = false;
+      } else {
+        sql.append(", ");
       }
-    } catch (final IOException e) {
-      Exceptions.throwUncheckedException(e);
+      final RecordStore recordStore = getRecordStore();
+      field.appendSelect(statement, recordStore, sql);
     }
   }
 
-  <CT extends CodeTable> Mono<CT> codeTable$();
+  default void deleteRecord(final Identifier id) {
+    getRecordStore().deleteRecord(getTablePath(), id);
+  }
 
   void deleteRecord(Record record);
+
+  default DeleteStatement deleteStatement() {
+    return getRecordStore().deleteStatement(getPathName());
+  };
 
   void destroy();
 
@@ -118,6 +121,9 @@ public interface RecordDefinition extends Cloneable, GeometryFactoryProxy, Recor
 
   Map<String, Object> getDefaultValues();
 
+  String getDescription();
+
+  @Override
   FieldDefinition getField(CharSequence name);
 
   FieldDefinition getField(int index);
@@ -168,12 +174,12 @@ public interface RecordDefinition extends Cloneable, GeometryFactoryProxy, Recor
    * @return The field names.
    */
   @Override
-  List<String> getFieldNames();
+  ListEx<String> getFieldNames();
 
   Set<String> getFieldNamesSet();
 
   @Override
-  List<FieldDefinition> getFields();
+  ListEx<FieldDefinition> getFields();
 
   /**
    * Get the maximum number of decimal places of the field
@@ -341,6 +347,11 @@ public interface RecordDefinition extends Cloneable, GeometryFactoryProxy, Recor
   @Override
   <V extends RecordStore> V getRecordStore();
 
+  @Override
+  default RecordDefinition getTableReference() {
+    return this;
+  }
+
   default String getTitle() {
     final PathName typeName = getPathName();
     final String name = typeName.getName();
@@ -360,6 +371,20 @@ public interface RecordDefinition extends Cloneable, GeometryFactoryProxy, Recor
 
   @Override
   boolean hasIdField();
+
+  default InsertStatement insertStatement() {
+    return getRecordStore().insertStatement(getPathName());
+  }
+
+  @Override
+  default boolean isFieldGenerated(final CharSequence name) {
+    final var field = getField(name);
+    if (field == null) {
+      return false;
+    } else {
+      return field.isGenerated();
+    }
+  }
 
   boolean isFieldRequired(CharSequence name);
 
@@ -397,6 +422,10 @@ public interface RecordDefinition extends Cloneable, GeometryFactoryProxy, Recor
   void setGeometryFactory(com.revolsys.geometry.model.GeometryFactory geometryFactory);
 
   void setTableAlias(String tableAlias);
+
+  default UpdateStatement updateStatement() {
+    return getRecordStore().updateStatement(getPathName());
+  }
 
   default void validateRecord(final MapEx record) {
     for (final FieldDefinition field : getFields()) {

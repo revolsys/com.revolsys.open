@@ -9,13 +9,13 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 
 import org.jdesktop.swingx.JXTextField;
-import org.jeometry.common.awt.WebColors;
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.data.type.DataTypes;
-import org.jeometry.common.exception.Exceptions;
-import org.jeometry.common.number.BigDecimals;
-import org.jeometry.common.number.Numbers;
 
+import com.revolsys.awt.WebColors;
+import com.revolsys.data.type.DataType;
+import com.revolsys.data.type.DataTypes;
+import com.revolsys.exception.Exceptions;
+import com.revolsys.number.BigDecimals;
+import com.revolsys.number.Numbers;
 import com.revolsys.swing.SwingUtil;
 import com.revolsys.swing.listener.WeakFocusListener;
 import com.revolsys.swing.menu.MenuFactory;
@@ -357,7 +357,7 @@ public class NumberTextField extends JXTextField implements Field, DocumentListe
         }
       } else {
         try {
-          BigDecimal number = new BigDecimal(text.trim());
+          BigDecimal number = new BigDecimal(text.strip());
           if (number.scale() < 0) {
             number = number.setScale(this.scale);
           }

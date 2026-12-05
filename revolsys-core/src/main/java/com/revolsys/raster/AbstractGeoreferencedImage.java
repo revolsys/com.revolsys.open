@@ -19,8 +19,6 @@ import javax.imageio.stream.ImageInputStream;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.logging.Logs;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -28,17 +26,18 @@ import org.w3c.dom.NodeList;
 
 import com.revolsys.beans.AbstractPropertyChangeSupportProxy;
 import com.revolsys.collection.PropertyChangeArrayList;
-import com.revolsys.record.io.format.json.JsonObject;
+import com.revolsys.collection.json.Json;
+import com.revolsys.collection.json.JsonObject;
+import com.revolsys.collection.json.JsonObjectHash;
+import com.revolsys.data.type.DataType;
 import com.revolsys.geometry.model.BoundingBox;
 import com.revolsys.geometry.model.GeometryFactory;
 import com.revolsys.geometry.model.Point;
 import com.revolsys.geometry.model.impl.PointDoubleXY;
-import com.revolsys.io.FileUtil;
-import com.revolsys.record.io.format.json.Json;
-import com.revolsys.record.io.format.json.JsonObject;
-import com.revolsys.record.io.format.json.JsonObjectHash;
+import com.revolsys.logging.Logs;
 import com.revolsys.record.io.format.xml.DomUtil;
 import com.revolsys.spring.resource.Resource;
+import com.revolsys.util.BaseCloseable;
 import com.revolsys.util.Property;
 
 public abstract class AbstractGeoreferencedImage extends AbstractPropertyChangeSupportProxy
@@ -315,7 +314,7 @@ public abstract class AbstractGeoreferencedImage extends AbstractPropertyChangeS
           final List<Double> sourceControlPoints = DomUtil.getDoubleList(doc, "SourceGCPs");
           final List<Double> targetControlPoints = DomUtil.getDoubleList(doc, "TargetGCPs");
           if (sourceControlPoints.size() > 0 && targetControlPoints.size() > 0) {
-            int imageHeight = getImageHeight();
+            final int imageHeight = getImageHeight();
             final List<MappedLocation> tiePoints = new ArrayList<>();
             for (int i = 0; i < sourceControlPoints.size()
               && i < targetControlPoints.size(); i += 2) {
@@ -332,7 +331,7 @@ public abstract class AbstractGeoreferencedImage extends AbstractPropertyChangeS
             setTiePoints(tiePoints);
           }
         } finally {
-          FileUtil.closeSilent(in);
+          BaseCloseable.closeSilent(in);
         }
 
       } catch (final Throwable e) {
@@ -482,7 +481,7 @@ public abstract class AbstractGeoreferencedImage extends AbstractPropertyChangeS
     try {
       final Resource resource = this.imageResource;
       final Resource rgResource = resource.newResourceAddExtension("rgobject");
-      this.writeToFile(rgResource);
+      writeToFile(rgResource);
       setHasChanges(false);
       return true;
     } catch (final Throwable e) {

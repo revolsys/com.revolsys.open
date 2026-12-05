@@ -6,7 +6,7 @@ import java.util.function.Function;
 
 import javax.xml.namespace.QName;
 
-import org.jeometry.common.data.type.DataType;
+import com.revolsys.data.type.DataType;
 
 public class XmlSchema {
   private final XmlNamespace namespace;
@@ -62,7 +62,7 @@ public class XmlSchema {
 
   public <V> XmlSimpleTypeFunction<V> createSimpleType(final String localPart,
     final Function<String, V> converter) {
-    final XmlSimpleTypeFunction<V> type = new XmlSimpleTypeFunction<V>(this.namespace, localPart,
+    final XmlSimpleTypeFunction<V> type = new XmlSimpleTypeFunction<>(this.namespace, localPart,
       converter);
     addType(type);
     return type;

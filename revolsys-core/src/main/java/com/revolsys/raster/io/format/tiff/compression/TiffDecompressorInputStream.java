@@ -3,8 +3,7 @@ package com.revolsys.raster.io.format.tiff.compression;
 import java.io.IOException;
 import java.io.InputStream;
 
-import org.jeometry.common.exception.Exceptions;
-
+import com.revolsys.exception.Exceptions;
 import com.revolsys.io.EndOfFileException;
 
 public abstract class TiffDecompressorInputStream implements TiffDecompressor {
@@ -28,7 +27,7 @@ public abstract class TiffDecompressorInputStream implements TiffDecompressor {
     try {
       this.in.close();
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 

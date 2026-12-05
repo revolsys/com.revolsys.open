@@ -2,28 +2,40 @@ package com.revolsys.record.schema;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Set;
 import java.util.TreeMap;
-
-import jakarta.annotation.PreDestroy;
-
-import org.jeometry.common.io.PathName;
-import org.jeometry.common.logging.Logs;
+import java.util.function.Consumer;
 
 import com.revolsys.collection.Parent;
+import com.revolsys.collection.json.JsonObject;
+import com.revolsys.collection.list.ListEx;
+import com.revolsys.collection.list.Lists;
+import com.revolsys.collection.set.Sets;
 import com.revolsys.geometry.model.GeometryFactory;
+import com.revolsys.io.PathName;
+import com.revolsys.jdbc.io.JdbcRecordStoreSchema;
+import com.revolsys.logging.Logs;
+import com.revolsys.parallel.ReentrantLockEx;
 import com.revolsys.record.io.RecordStoreExtension;
 import com.revolsys.util.Property;
 
 public class RecordStoreSchema extends AbstractRecordStoreSchemaElement
   implements Parent<RecordStoreSchemaElement> {
+  private String catalogueName;
+
   private final Map<PathName, RecordStoreSchemaElement> elementsByPath = new TreeMap<>();
 
+  private GeometryFactory geometryFactory;
+
   private boolean initialized = false;
+
+  private final ReentrantLockEx lock = new ReentrantLockEx();
 
   private final Map<PathName, RecordDefinition> recordDefinitionsByPath = new TreeMap<>();
 
@@ -31,7 +43,7 @@ public class RecordStoreSchema extends AbstractRecordStoreSchemaElement
 
   private final Map<PathName, RecordStoreSchema> schemasByPath = new TreeMap<>();
 
-  private GeometryFactory geometryFactory;
+  private final Map<PathName, Set<Consumer<RecordStoreSchema>>> schemaInitializers = new HashMap<>();
 
   public RecordStoreSchema(final AbstractRecordStore recordStore) {
     this.recordStore = recordStore;
@@ -47,41 +59,98 @@ public class RecordStoreSchema extends AbstractRecordStoreSchemaElement
     final PathName childPath = element.getPathName();
     if (path.isParentOf(childPath)) {
       this.elementsByPath.put(childPath, element);
-      if (element instanceof RecordDefinition) {
-        final RecordDefinition recordDefinition = (RecordDefinition)element;
+      if (element instanceof final RecordDefinition recordDefinition) {
         this.recordDefinitionsByPath.put(childPath, recordDefinition);
         final AbstractRecordStore recordStore = getRecordStore();
         recordStore.initializeRecordDefinition(recordDefinition);
         recordStore.addRecordDefinitionProperties((RecordDefinitionImpl)recordDefinition);
-      }
-      if (element instanceof RecordStoreSchema) {
-        final RecordStoreSchema schema = (RecordStoreSchema)element;
+      } else if (element instanceof final RecordStoreSchema schema) {
         this.schemasByPath.put(childPath, schema);
+        this.schemaInitializers.getOrDefault(childPath, Collections.emptySet())
+          .forEach(initializer -> initializer.accept(schema));
       }
     } else {
       throw new IllegalArgumentException(path + " is not a parent of " + childPath);
     }
   }
 
-  @Override
-  @PreDestroy
-  public synchronized void close() {
-    if (this.recordDefinitionsByPath != null) {
-      for (final RecordDefinition recordDefinition : this.recordDefinitionsByPath.values()) {
-        recordDefinition.destroy();
-      }
-    }
-    this.recordStore = null;
-    this.recordDefinitionsByPath.clear();
-    this.elementsByPath.clear();
-    this.schemasByPath.clear();
-    super.close();
+  public RecordStoreSchema addSchemaInitializer(final PathName path) {
+    return addSchemaInitializer(path, null);
   }
 
-  public synchronized RecordDefinition findRecordDefinition(final PathName path) {
-    refreshIfNeeded();
-    final RecordDefinition recordDefinition = this.recordDefinitionsByPath.get(path);
-    return recordDefinition;
+  public RecordStoreSchema addSchemaInitializer(final PathName path,
+    final Consumer<RecordStoreSchema> initializer) {
+    var schema = getSchema(path);
+    if (schema == null) {
+      try (
+        var _ = this.lock.lockX()) {
+        final var initializers = this.schemaInitializers.computeIfAbsent(path,
+          _ -> Sets.newLinkedHash());
+        schema = getSchema(path);
+        if (schema == null) {
+          schema = newSchema(path);
+        }
+        if (initializer != null) {
+          if (initializers.add(initializer)) {
+            initializer.accept(schema);
+          }
+        }
+
+      }
+    }
+    return schema;
+  }
+
+  public void addToCollection(final ListEx<RecordStoreSchema> schemas) {
+    if (!(this instanceof JdbcRecordStoreSchema) || !"/".equals(getName())) {
+      schemas.add(this);
+    }
+    getSchemas().forEach(s -> s.addToCollection(schemas));
+  }
+
+  public RecordDefinition addView(final String viewName, final JsonObject viewConfig) {
+    try (
+      var _ = this.lock.lockX()) {
+      final var pathName = getPathName().newChild(viewName);
+      final var querySql = viewConfig.getString("query");
+      final var viewQuery = getRecordStore().newQuery()
+        .setSql(querySql);
+      final var recordDefinition = new ViewRecordDefinition(this, pathName, viewQuery);
+      addElement(recordDefinition);
+      return recordDefinition;
+    } catch (final Exception e) {
+      e.printStackTrace();
+      return null;
+    }
+  }
+
+  @Override
+  public void close() {
+    try (
+      var _ = this.lock.lockX()) {
+      if (this.recordDefinitionsByPath != null) {
+        for (final RecordDefinition recordDefinition : this.recordDefinitionsByPath.values()) {
+          recordDefinition.destroy();
+        }
+      }
+      this.recordStore = null;
+      this.recordDefinitionsByPath.clear();
+      this.elementsByPath.clear();
+      this.schemasByPath.clear();
+      super.close();
+    }
+  }
+
+  public RecordDefinition findRecordDefinition(final PathName path) {
+    try (
+      var _ = this.lock.lockX()) {
+      refreshIfNeeded();
+      return this.recordDefinitionsByPath.get(path);
+    }
+  }
+
+  public String getCatalogueName() {
+    return this.catalogueName;
   }
 
   @Override
@@ -106,7 +175,8 @@ public class RecordStoreSchema extends AbstractRecordStoreSchemaElement
             if (schemaPath.isParentOf(path)) {
               childElement = this.elementsByPath.get(path);
               if (childElement == null) {
-                synchronized (getRecordStore()) {
+                try (
+                  var _ = this.lock.lockX()) {
                   refreshIfNeeded();
                   childElement = this.elementsByPath.get(path);
                   if (childElement == null || childElement instanceof NonExistingSchemaElement) {
@@ -187,9 +257,9 @@ public class RecordStoreSchema extends AbstractRecordStoreSchemaElement
     }
   }
 
-  public List<RecordDefinition> getRecordDefinitions() {
+  public ListEx<RecordDefinition> getRecordDefinitions() {
     refreshIfNeeded();
-    return new ArrayList<>(this.recordDefinitionsByPath.values());
+    return Lists.toArray(this.recordDefinitionsByPath.values());
   }
 
   @SuppressWarnings("unchecked")
@@ -215,12 +285,16 @@ public class RecordStoreSchema extends AbstractRecordStoreSchemaElement
 
   public List<PathName> getSchemaPaths() {
     refreshIfNeeded();
-    return new ArrayList<>(this.schemasByPath.keySet());
+    final var paths = new ArrayList<>(this.schemasByPath.keySet());
+    paths.sort(null);
+    return paths;
   }
 
   public List<RecordStoreSchema> getSchemas() {
     refreshIfNeeded();
-    return new ArrayList<>(this.schemasByPath.values());
+    final var list = new ArrayList<>(this.schemasByPath.values());
+    Collections.sort(list);
+    return list;
   }
 
   public List<String> getTypeNames() {
@@ -281,69 +355,77 @@ public class RecordStoreSchema extends AbstractRecordStoreSchemaElement
   }
 
   public RecordStoreSchema newSchema(final PathName path) {
-    final RecordStoreSchemaElement element = getElement(path);
-    if (element == null) {
-      final RecordStoreSchema schema = new RecordStoreSchema(this, path);
-      addElement(schema);
-      return schema;
-    } else if (element instanceof RecordStoreSchema) {
-      final RecordStoreSchema schema = (RecordStoreSchema)element;
-      return schema;
-    } else {
-      throw new IllegalArgumentException(
-        "Non schema element with path " + path + " already exists");
+    try (
+      var _ = this.lock.lockX()) {
+      final RecordStoreSchemaElement element = getElement(path);
+      if (element == null) {
+        final var schema = getRecordStore().newSchema(this, path);
+        addElement(schema);
+        return schema;
+      } else if (element instanceof final RecordStoreSchema schema) {
+        return schema;
+      } else {
+        throw new IllegalArgumentException(
+          "Non schema element with path " + path + " already exists");
+      }
     }
   }
 
   @Override
-  public synchronized void refresh() {
-    this.initialized = true;
-    final AbstractRecordStore recordStore = getRecordStore();
-    if (recordStore != null) {
-      recordStore.initialize();
-      final Collection<RecordStoreExtension> extensions = recordStore.getRecordStoreExtensions();
-      for (final RecordStoreExtension extension : extensions) {
+  public void refresh() {
+    try (
+      var _ = this.lock.lockX()) {
+      this.initialized = true;
+      final AbstractRecordStore recordStore = getRecordStore();
+      if (recordStore != null) {
+        recordStore.initialize();
+        final Collection<RecordStoreExtension> extensions = recordStore.getRecordStoreExtensions();
+        for (final RecordStoreExtension extension : extensions) {
+          try {
+            if (extension.isEnabled(recordStore)) {
+              extension.preProcess(this);
+            }
+          } catch (final Throwable e) {
+            Logs.error(extension, "Unable to pre-process schema: " + this, e);
+          }
+        }
         try {
-          if (extension.isEnabled(recordStore)) {
-            extension.preProcess(this);
+          final Map<PathName, ? extends RecordStoreSchemaElement> elementsByPath = recordStore
+            .refreshSchemaElements(this);
+          final Set<PathName> removedPaths = new HashSet<>(this.elementsByPath.keySet());
+          for (final Entry<PathName, ? extends RecordStoreSchemaElement> entry : elementsByPath
+            .entrySet()) {
+            final PathName path = entry.getKey();
+            removedPaths.remove(path);
+            final RecordStoreSchemaElement newElement = entry.getValue();
+            final RecordStoreSchemaElement oldElement = this.elementsByPath.get(path);
+            if (oldElement == null) {
+              addElement(newElement);
+            } else {
+              replaceElement(path, oldElement, newElement);
+            }
+          }
+          for (final PathName removedPath : removedPaths) {
+            if (!this.schemaInitializers.containsKey(removedPath)) {
+              // Don't remove virtual schemas
+              removeElement(removedPath);
+            }
+          }
+          for (final RecordDefinition recordDefinition : getRecordDefinitions()) {
+            recordStore.initRecordDefinition(recordDefinition);
           }
         } catch (final Throwable e) {
-          Logs.error(extension, "Unable to pre-process schema: " + this, e);
+          Logs.error(this, "Unable to refresh schema: " + this, e);
         }
-      }
-      try {
-        final Map<PathName, ? extends RecordStoreSchemaElement> elementsByPath = recordStore
-          .refreshSchemaElements(this);
-        final Set<PathName> removedPaths = new HashSet<>(this.elementsByPath.keySet());
-        for (final Entry<PathName, ? extends RecordStoreSchemaElement> entry : elementsByPath
-          .entrySet()) {
-          final PathName path = entry.getKey();
-          removedPaths.remove(path);
-          final RecordStoreSchemaElement newElement = entry.getValue();
-          final RecordStoreSchemaElement oldElement = this.elementsByPath.get(path);
-          if (oldElement == null) {
-            addElement(newElement);
-          } else {
-            replaceElement(path, oldElement, newElement);
-          }
-        }
-        for (final PathName removedPath : removedPaths) {
-          removeElement(removedPath);
-        }
-        for (final RecordDefinition recordDefinition : getRecordDefinitions()) {
-          recordStore.initRecordDefinition(recordDefinition);
-        }
-      } catch (final Throwable e) {
-        Logs.error(this, "Unable to refresh schema: " + this, e);
-      }
 
-      for (final RecordStoreExtension extension : extensions) {
-        try {
-          if (extension.isEnabled(recordStore)) {
-            extension.postProcess(this);
+        for (final RecordStoreExtension extension : extensions) {
+          try {
+            if (extension.isEnabled(recordStore)) {
+              extension.postProcess(this);
+            }
+          } catch (final Throwable e) {
+            Logs.error(extension, "Unable to post-process schema: " + this, e);
           }
-        } catch (final Throwable e) {
-          Logs.error(extension, "Unable to post-process schema: " + this, e);
         }
       }
     }
@@ -368,6 +450,10 @@ public class RecordStoreSchema extends AbstractRecordStoreSchemaElement
       removeElement(pathName);
       addElement(newElement);
     }
+  }
+
+  public void setCatalogueName(final String catalogueName) {
+    this.catalogueName = catalogueName;
   }
 
   public void setGeometryFactory(final GeometryFactory geometryFactory) {

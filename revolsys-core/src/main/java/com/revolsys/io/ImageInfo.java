@@ -527,10 +527,7 @@ public class ImageInfo {
     };
     final byte[] a = new byte[11]; // 4 from the GIF signature + 7 from the
     // global header
-    if (read(a) != 11) {
-      return false;
-    }
-    if (!equals(a, 0, GIF_MAGIC_89A, 0, 4) && !equals(a, 0, GIF_MAGIC_87A, 0, 4)) {
+    if (read(a) != 11 || !equals(a, 0, GIF_MAGIC_89A, 0, 4) && !equals(a, 0, GIF_MAGIC_87A, 0, 4)) {
       return false;
     }
     this.format = FORMAT_GIF;
@@ -716,7 +713,7 @@ public class ImageInfo {
           return false;
         }
         String comment = new String(chars, "iso-8859-1");
-        comment = comment.trim();
+        comment = comment.strip();
         addComment(comment);
       } else if (marker >= 0xffc0 && marker <= 0xffcf && marker != 0xffc4 && marker != 0xffc8) {
         if (read(data, 0, 6) != 6) {
@@ -737,10 +734,8 @@ public class ImageInfo {
 
   private boolean checkPcx() throws IOException {
     final byte[] a = new byte[64];
-    if (read(a) != a.length) {
-      return false;
-    }
-    if (a[0] != 1) { // encoding, 1=RLE is only valid value
+    if (read(a) != a.length || a[0] != 1) { // encoding, 1=RLE is only valid
+                                            // value
       return false;
     }
     // width / height
@@ -776,10 +771,7 @@ public class ImageInfo {
       0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a
     };
     final byte[] a = new byte[27];
-    if (read(a) != 27) {
-      return false;
-    }
-    if (!equals(a, 0, PNG_MAGIC, 0, 6)) {
+    if (read(a) != 27 || !equals(a, 0, PNG_MAGIC, 0, 6)) {
       return false;
     }
     this.format = FORMAT_PNG;
@@ -807,7 +799,7 @@ public class ImageInfo {
     while (true) {
       s = readLine();
       if (s != null) {
-        s = s.trim();
+        s = s.strip();
       }
       if (s == null || s.length() < 1) {
         continue;

@@ -44,8 +44,7 @@ import javax.measure.Unit;
 import javax.measure.quantity.Area;
 import javax.measure.quantity.Length;
 
-import org.jeometry.common.data.type.DataTypes;
-
+import com.revolsys.data.type.DataTypes;
 import com.revolsys.geometry.algorithm.PointLocator;
 import com.revolsys.geometry.model.editor.GeometryEditor;
 import com.revolsys.geometry.model.segment.GeometryCollectionSegment;
@@ -212,10 +211,7 @@ public interface GeometryCollection extends Geometry {
 
   @Override
   default boolean equalsExact(final Geometry other, final double tolerance) {
-    if (!isEquivalentClass(other)) {
-      return false;
-    }
-    if (getGeometryCount() != other.getGeometryCount()) {
+    if (!isEquivalentClass(other) || getGeometryCount() != other.getGeometryCount()) {
       return false;
     }
     int i = 0;

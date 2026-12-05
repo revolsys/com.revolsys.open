@@ -4,9 +4,8 @@ import java.io.File;
 import java.io.IOException;
 import java.time.LocalDate;
 
-import org.jeometry.common.date.Dates;
-
-import com.revolsys.io.FileUtil;
+import com.revolsys.date.Dates;
+import com.revolsys.io.IoUtil;
 import com.revolsys.record.ArrayRecord;
 import com.revolsys.record.Record;
 import com.revolsys.record.io.RecordDirectoryReader;
@@ -39,10 +38,11 @@ public class MoepDirectoryReader extends RecordDirectoryReader implements Record
     return this.integrationDate;
   }
 
+  @SuppressWarnings("unchecked")
   @Override
-  public RecordDefinition getRecordDefinition(final String typePath) {
-    if (typePath.equals(MoepConstants.TYPE_NAME)) {
-      return MoepConstants.RECORD_DEFINITION;
+  public <RD extends RecordDefinition> RD getRecordDefinition(final CharSequence typePath) {
+    if (typePath.toString().equals(MoepConstants.TYPE_NAME)) {
+      return (RD)MoepConstants.RECORD_DEFINITION;
     } else {
       return null;
     }
@@ -75,7 +75,7 @@ public class MoepDirectoryReader extends RecordDirectoryReader implements Record
   @Override
   public void setDirectory(final File directory) {
     super.setDirectory(directory);
-    final String name = FileUtil.getFileName(directory);
+    final String name = IoUtil.getFileName(directory);
     final File file = new File(directory, name + "s.bin");
     final RecordReader supDataReader = newReader(new PathResource(file));
     for (final Record supData : supDataReader) {

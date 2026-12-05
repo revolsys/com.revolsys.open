@@ -1,7 +1,6 @@
 package com.revolsys.gis.esri.gdb.file.capi.type;
 
-import org.jeometry.common.data.type.DataTypes;
-
+import com.revolsys.data.type.DataTypes;
 import com.revolsys.esri.filegdb.jni.Row;
 import com.revolsys.record.Record;
 import com.revolsys.record.io.format.esri.gdb.xml.model.Field;
@@ -41,7 +40,7 @@ public class IntegerFieldDefinition extends AbstractFileGdbFieldDefinition {
         row.setInteger(this.fieldNumber, intValue);
       }
     } else {
-      final String string = value.toString().trim();
+      final String string = value.toString().strip();
       if (Property.hasValue(string)) {
         final int intValue = Integer.parseInt(string);
         synchronized (row) {

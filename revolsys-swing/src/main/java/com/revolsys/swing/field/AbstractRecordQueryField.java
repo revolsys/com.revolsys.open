@@ -44,13 +44,13 @@ import org.jdesktop.swingx.decorator.ColorHighlighter;
 import org.jdesktop.swingx.decorator.ComponentAdapter;
 import org.jdesktop.swingx.decorator.HighlightPredicate;
 import org.jdesktop.swingx.decorator.HighlighterFactory;
-import org.jeometry.common.awt.WebColors;
-import org.jeometry.common.collection.map.LruMap;
-import org.jeometry.common.data.identifier.Identifier;
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.io.PathName;
 
-import com.revolsys.io.BaseCloseable;
+import com.revolsys.awt.WebColors;
+import com.revolsys.collection.map.LruMap;
+import com.revolsys.collection.value.ThreadBooleanValue;
+import com.revolsys.data.identifier.Identifier;
+import com.revolsys.data.type.DataType;
+import com.revolsys.io.PathName;
 import com.revolsys.record.Record;
 import com.revolsys.record.code.CodeTable;
 import com.revolsys.record.query.BinaryCondition;
@@ -72,8 +72,8 @@ import com.revolsys.swing.listener.WeakFocusListener;
 import com.revolsys.swing.map.list.RecordListCellRenderer;
 import com.revolsys.swing.menu.MenuFactory;
 import com.revolsys.swing.parallel.Invoke;
+import com.revolsys.util.BaseCloseable;
 import com.revolsys.util.Property;
-import com.revolsys.value.ThreadBooleanValue;
 
 public abstract class AbstractRecordQueryField extends ValueField
   implements DocumentListener, KeyListener, MouseListener, FocusListener, ListDataListener,
@@ -490,7 +490,7 @@ public abstract class AbstractRecordQueryField extends ValueField
     if (this.searchField != null) {
       if (value == null) {
         try (
-          BaseCloseable eventsDisabled = this.eventsDisabled()) {
+          BaseCloseable eventsDisabled = eventsDisabled()) {
           this.searchField.setFieldValue("");
           clear();
         }

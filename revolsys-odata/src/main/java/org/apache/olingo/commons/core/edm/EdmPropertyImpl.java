@@ -28,28 +28,23 @@ import org.apache.olingo.commons.api.edm.EdmMapping;
 import org.apache.olingo.commons.api.edm.EdmPrimitiveTypeKind;
 import org.apache.olingo.commons.api.edm.EdmProperty;
 import org.apache.olingo.commons.api.edm.EdmType;
-import org.apache.olingo.commons.api.edm.FullQualifiedName;
-import org.apache.olingo.commons.api.edm.geo.SRID;
 import org.apache.olingo.commons.api.edm.provider.CsdlAnnotation;
 import org.apache.olingo.commons.api.edm.provider.CsdlMapping;
-import org.apache.olingo.commons.api.edm.provider.CsdlProperty;
 import org.apache.olingo.commons.api.edm.provider.annotation.CsdlConstantExpression;
 import org.apache.olingo.commons.api.edm.provider.annotation.CsdlConstantExpression.ConstantExpressionType;
-import org.jeometry.common.data.type.CollectionDataType;
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.data.type.DataTypes;
-import org.jeometry.coordinatesystem.model.HorizontalCoordinateSystemProxy;
 
-import com.revolsys.collection.map.IntHashMap;
+import com.revolsys.collection.json.Json;
+import com.revolsys.data.type.CollectionDataType;
+import com.revolsys.data.type.DataType;
+import com.revolsys.data.type.DataTypes;
+import com.revolsys.geometry.coordinatesystem.model.HorizontalCoordinateSystemProxy;
 import com.revolsys.geometry.model.Geometry;
 import com.revolsys.geometry.model.GeometryDataTypes;
 import com.revolsys.geometry.model.GeometryFactory;
-import com.revolsys.record.io.format.json.Json;
+import com.revolsys.io.PathName;
 import com.revolsys.record.schema.FieldDefinition;
 
 public class EdmPropertyImpl extends AbstractEdmNamed implements EdmProperty {
-
-  private static IntHashMap<SRID> SRID_BY_ID = new IntHashMap<>();
 
   private static Map<DataType, EdmPrimitiveTypeKind> EDM_BY_DATA_TYPE = new HashMap<>();
 
@@ -102,9 +97,9 @@ public class EdmPropertyImpl extends AbstractEdmNamed implements EdmProperty {
   private static void addAnnotation(final List<CsdlAnnotation> annotations, final String term,
     final ConstantExpressionType type, final Object value) {
     if (value != null) {
-      final CsdlAnnotation axisCountAnnotation = new CsdlAnnotation().setTerm(term)
+      final var annotation = new CsdlAnnotation().setTerm(term)
         .setExpression(new CsdlConstantExpression(type, value.toString()));
-      annotations.add(axisCountAnnotation);
+      annotations.add(annotation);
     }
   }
 
@@ -118,7 +113,8 @@ public class EdmPropertyImpl extends AbstractEdmNamed implements EdmProperty {
 
   private static void addEdmToDataType(final EdmPrimitiveTypeKind kind, final DataType dataType) {
     DATA_TYPE_BY_EDM.put(kind, dataType);
-    DATA_TYPE_BY_EDM_STRING.put(kind.getFullQualifiedName().toString(), dataType);
+    DATA_TYPE_BY_EDM_STRING.put(kind.getPathName()
+      .toDotSeparated(), dataType);
   }
 
   private static void addGeometryDataType(final EdmPrimitiveTypeKind geometryKind,
@@ -153,22 +149,13 @@ public class EdmPropertyImpl extends AbstractEdmNamed implements EdmProperty {
     }
   }
 
-  public static SRID getSrid(final HorizontalCoordinateSystemProxy spatial) {
-    final int id = spatial.getHorizontalCoordinateSystemId();
-    if (id <= 0) {
-      return null;
-    }
-    SRID srid = SRID_BY_ID.get(id);
-    if (srid == null) {
-      final String idString = Integer.toString(id);
-      srid = SRID.valueOf(idString);
-      SRID_BY_ID.put(id, srid);
-    }
-    return srid;
+  public static int getSrid(final HorizontalCoordinateSystemProxy spatial) {
+    return spatial.getHorizontalCoordinateSystemId();
   }
 
   public static <V> V toValue(final EdmPrimitiveTypeKind type, final String text) {
-    return DATA_TYPE_BY_EDM.get(type).toObject(text);
+    return DATA_TYPE_BY_EDM.get(type)
+      .toObject(text);
   }
 
   private final EdmTypeInfo typeInfo;
@@ -187,21 +174,22 @@ public class EdmPropertyImpl extends AbstractEdmNamed implements EdmProperty {
 
   private Integer scale;
 
-  private SRID srid;
+  private int srid;
 
-  private final FullQualifiedName typeName;
+  private final PathName typeName;
 
   private CsdlMapping mapping;
 
   private String mimeType;
 
-  public EdmPropertyImpl(final Edm edm, final CsdlProperty property) {
-    super(edm, property.getField().getName(), null);
-    final FieldDefinition field = property.getField();
+  private final EdmPrimitiveTypeKind fieldType;
+
+  public EdmPropertyImpl(final Edm edm, final FieldDefinition field) {
+    super(edm, field.getName(), null);
     final DataType dataType = field.getDataType();
     final boolean isGeometry = Geometry.class.isAssignableFrom(dataType.getJavaClass());
     final GeometryFactory geometryFactory = field.getGeometryFactory();
-    final EdmPrimitiveTypeKind fieldType = getEdmPrimitiveTypeKind(dataType, geometryFactory);
+    this.fieldType = getEdmPrimitiveTypeKind(dataType, geometryFactory);
     this.required = field.isRequired();
     this.collection = field.isDataTypeCollection();
     final Object defaultValue = field.getDefaultValue();
@@ -210,21 +198,25 @@ public class EdmPropertyImpl extends AbstractEdmNamed implements EdmProperty {
     }
     final int length = field.getLength();
     final int scale = field.getScale();
-    if (Number.class.isAssignableFrom(dataType.getJavaClass())) {
+    if (DataTypes.BYTE.equals(dataType) || DataTypes.SHORT.equals(dataType)
+      || DataTypes.INT.equals(dataType) || DataTypes.LONG.equals(dataType)
+      || DataTypes.FLOAT.equals(dataType) || DataTypes.DOUBLE.equals(dataType)) {
+    } else if (Number.class.isAssignableFrom(dataType.getJavaClass())) {
       if (scale > 0) {
         this.precision = length + scale;
         this.scale = scale;
       } else if (length > 0) {
         this.precision = length;
       }
+    } else if (DataTypes.BOOLEAN.equals(dataType)) {
     } else if (length > 0) {
       this.maxLength = length;
     }
     final List<CsdlAnnotation> annotations = new ArrayList<>();
 
-    this.typeName = fieldType.getFullQualifiedName();
-    final String type = this.typeName.getFullQualifiedNameAsString();
-    this.typeInfo = new EdmTypeInfo.Builder().setEdm(this.edm)
+    this.typeName = this.fieldType.getPathName();
+    final String type = this.typeName.toDotSeparated();
+    this.typeInfo = new EdmTypeInfo.Builder().setEdm(getEdm())
       .setIncludeAnnotations(true)
       .setTypeExpression(type)
       .build();
@@ -254,15 +246,24 @@ public class EdmPropertyImpl extends AbstractEdmNamed implements EdmProperty {
 
     final List<EdmAnnotation> edmAnnotations = new ArrayList<>();
     for (final CsdlAnnotation annotation : annotations) {
-      edmAnnotations.add(new EdmAnnotationImpl(this.edm, annotation));
+      edmAnnotations.add(new EdmAnnotationImpl(getEdm(), annotation));
     }
 
     setAnnotations(edmAnnotations);
   }
 
   @Override
+  public DataType getDataType() {
+    return this.fieldType.getDataType();
+  }
+
+  @Override
   public String getDefaultValue() {
     return this.defaultValue;
+  }
+
+  public EdmPrimitiveTypeKind getEdmType() {
+    return this.fieldType;
   }
 
   @Override
@@ -296,7 +297,7 @@ public class EdmPropertyImpl extends AbstractEdmNamed implements EdmProperty {
   }
 
   @Override
-  public SRID getSrid() {
+  public int getSrid() {
     return this.srid;
   }
 
@@ -325,8 +326,4 @@ public class EdmPropertyImpl extends AbstractEdmNamed implements EdmProperty {
     return this.typeInfo.isPrimitiveType();
   }
 
-  @Override
-  public boolean isUnicode() {
-    return true;
-  }
 }

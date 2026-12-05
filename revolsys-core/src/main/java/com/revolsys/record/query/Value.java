@@ -1,22 +1,23 @@
 package com.revolsys.record.query;
 
-import java.io.IOException;
 import java.sql.Date;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.sql.Time;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
-
-import org.jeometry.common.data.identifier.Identifier;
-import org.jeometry.common.data.identifier.TypedIdentifier;
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.data.type.DataTypes;
-import org.jeometry.common.date.Dates;
-import org.jeometry.common.exception.Exceptions;
+import java.util.Map;
 
 import com.revolsys.collection.map.MapEx;
+import com.revolsys.data.identifier.Identifier;
+import com.revolsys.data.identifier.TypedIdentifier;
+import com.revolsys.data.type.DataType;
+import com.revolsys.data.type.DataTypes;
+import com.revolsys.date.Dates;
+import com.revolsys.exception.Exceptions;
 import com.revolsys.jdbc.field.JdbcFieldDefinition;
 import com.revolsys.jdbc.field.JdbcFieldDefinitions;
 import com.revolsys.record.code.CodeTable;
@@ -28,17 +29,9 @@ import com.revolsys.util.Property;
 import com.revolsys.util.Strings;
 
 public class Value implements QueryValue {
-  public static Object getValue(final Object value) {
-    if (value instanceof TypedIdentifier) {
-      final Identifier identifier = (Identifier)value;
-      return identifier;
-    } else if (value instanceof Identifier) {
-      final Identifier identifier = (Identifier)value;
-      return identifier.toSingleValue();
-    } else {
-      return value;
-    }
-  }
+  private static final DateTimeFormatter TIMESTAMP_FORMAT = DateTimeFormatter
+    .ofPattern("yyyy-MM-dd'T'HH:mm:ss.S")
+    .withZone(ZoneId.systemDefault());
 
   public static boolean isString(final QueryValue queryValue) {
     if (queryValue instanceof Value) {
@@ -49,17 +42,87 @@ public class Value implements QueryValue {
     return false;
   }
 
+  public static Value newValue(final ColumnReference field, final Object value) {
+    if (field == null) {
+      return newValue(value);
+    } else {
+      return new Value(field, value);
+    }
+  }
+
   public static Value newValue(final FieldDefinition field, final Object value) {
-    return new Value(field, value);
+    if (field == null) {
+      return newValue(value);
+    } else {
+      return new Value(field, value);
+    }
   }
 
   public static Value newValue(final FieldDefinition field, final Object value,
     final boolean dontConvert) {
-    return new Value(field, value, dontConvert);
+    if (field == null) {
+      return newValue(value);
+    } else {
+      return new Value(field, value, dontConvert);
+    }
   }
 
   public static Value newValue(final Object value) {
     return newValue(JdbcFieldDefinitions.newFieldDefinition(value), value);
+  }
+
+  public static Value newValue(final QueryValue fieldValue, final Object value) {
+    ColumnReference columnRef;
+    if (fieldValue instanceof final ColumnReference col) {
+      columnRef = col;
+    } else {
+      columnRef = JdbcFieldDefinitions.newFieldDefinition(value);
+    }
+    return newValue(columnRef, value);
+  }
+
+  public static Value newValue(final RecordDefinitionProxy table, final String fieldName,
+    final Object value) {
+    final var field = table.getColumn(fieldName);
+    return newValue(field, value);
+  }
+
+  public static String toString(final Object displayValue) {
+    if (displayValue == null) {
+      return "null";
+    } else if (displayValue instanceof final Number number) {
+      return DataTypes.toString(number);
+    } else if (displayValue instanceof final Date date) {
+      final String stringValue = Dates.format("yyyy-MM-dd", date);
+      return "{d '" + stringValue + "'}";
+    } else if (displayValue instanceof final Time time) {
+      final String stringValue = Dates.format("HH:mm:ss", time);
+      return "{t '" + stringValue + "'}";
+    } else if (displayValue instanceof final Instant instant) {
+      return "{i '" + TIMESTAMP_FORMAT.format(instant) + "'}";
+    } else if (displayValue instanceof final Timestamp time) {
+      final String stringValue = TIMESTAMP_FORMAT.format(time.toInstant());
+      return "{ts '" + stringValue + "'}";
+    } else if (displayValue instanceof final java.util.Date time) {
+      final String stringValue = TIMESTAMP_FORMAT.format(time.toInstant());
+      return "{ts '" + stringValue + "'}";
+    } else {
+      final Object value = displayValue;
+      final String string = DataTypes.toString(value);
+      return "'" + string.replaceAll("'", "''") + "'";
+    }
+  }
+
+  public static Object toValue(final Object value) {
+    if (value instanceof TypedIdentifier) {
+      final Identifier identifier = (Identifier)value;
+      return identifier;
+    } else if (value instanceof Identifier) {
+      final Identifier identifier = (Identifier)value;
+      return identifier.toSingleValue();
+    } else {
+      return value;
+    }
   }
 
   private ColumnReference column;
@@ -74,23 +137,32 @@ public class Value implements QueryValue {
 
   public Value(final ColumnReference column, Object value) {
     this.column = column;
-    value = getValue(value);
+    if (column instanceof final JdbcFieldDefinition jdbcField) {
+      this.jdbcField = jdbcField;
+    }
+    value = toValue(value);
     this.displayValue = column.toColumnType(value);
     this.queryValue = column.toFieldValue(this.displayValue);
   }
 
   protected Value(final FieldDefinition field, final Object value) {
     this.column = field;
+    if (this.column instanceof final JdbcFieldDefinition jdbcField) {
+      this.jdbcField = jdbcField;
+    }
     setQueryValue(value);
     this.displayValue = this.queryValue;
-    setFieldDefinition(field);
+    setColumn(field);
   }
 
   public Value(final FieldDefinition field, final Object value, final boolean dontConvert) {
     this.column = field;
+    if (this.column instanceof final JdbcFieldDefinition jdbcField) {
+      this.jdbcField = jdbcField;
+    }
     this.dontConvert = dontConvert;
     if (dontConvert) {
-      this.queryValue = getValue(value);
+      this.queryValue = toValue(value);
       this.displayValue = this.queryValue;
       if (field != null) {
         this.column = field;
@@ -103,26 +175,51 @@ public class Value implements QueryValue {
     } else {
       setQueryValue(value);
       this.displayValue = this.queryValue;
-      setFieldDefinition(field);
+      setColumn(field);
     }
   }
 
   @Override
-  public void appendDefaultSql(final Query query, final RecordStore recordStore,
-    final Appendable buffer) {
-    try {
+  public void appendDefaultSql(final QueryStatement statement, final RecordStore recordStore,
+    final SqlAppendable sql) {
+    if (sql.isUsePlaceholders()) {
       if (this.jdbcField == null) {
-        buffer.append('?');
+        sql.append('?');
       } else {
-        this.jdbcField.addSelectStatementPlaceHolder(buffer);
+        this.jdbcField.addSelectStatementPlaceHolder(sql);
       }
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+    } else {
+      if (this.jdbcField == null) {
+        if (recordStore == null) {
+          RecordStore.appendDefaultSql(sql, this.queryValue);
+        } else {
+          recordStore.appendSqlValue(sql, this.queryValue);
+        }
+      } else {
+        this.jdbcField.appendSqlValue(sql, recordStore, this.queryValue);
+      }
     }
   }
 
   @Override
-  public int appendParameters(final int index, final PreparedStatement statement) {
+  public void appendOData(final StringBuilder s) {
+    if (this.queryValue == null) {
+      s.append("null");
+    } else if (this.queryValue instanceof final Boolean bool) {
+      s.append(bool);
+    } else if (this.queryValue instanceof final Number number) {
+      s.append(number.toString());
+    } else {
+      s.append('\'');
+      // TODO escaping
+      s.append(this.queryValue.toString());
+      s.append('\'');
+    }
+  }
+
+  @Override
+  public int appendParameters(final int index, final Map<String, Object> parameters,
+    final PreparedStatement statement) {
     try {
       try {
         return this.jdbcField.setPreparedStatementValue(statement, index, this.queryValue);
@@ -130,7 +227,8 @@ public class Value implements QueryValue {
         return this.jdbcField.setPreparedStatementValue(statement, index, null);
       }
     } catch (final SQLException e) {
-      throw new RuntimeException("Unable to set value: " + this.queryValue, e);
+      throw Exceptions.wrap("Unable to set value", e)
+        .property("value", this.queryValue);
     }
   }
 
@@ -139,8 +237,8 @@ public class Value implements QueryValue {
     final RecordDefinition newRecordDefinition) {
     final String fieldName = this.column.getName();
     if (Property.hasValue(fieldName)) {
-      final FieldDefinition field = newRecordDefinition.getField(fieldName);
-      setFieldDefinition(field);
+      final FieldDefinition column = newRecordDefinition.getField(fieldName);
+      setColumn(column);
     }
   }
 
@@ -231,80 +329,45 @@ public class Value implements QueryValue {
     return (V)this.queryValue;
   }
 
-  private void setColumn(final ColumnReference column) {
-    this.column = column;
-    if (column != null) {
-      if (column instanceof JdbcFieldDefinition) {
-        this.jdbcField = (JdbcFieldDefinition)column;
-      } else {
-        this.jdbcField = JdbcFieldDefinitions.newFieldDefinition(this.queryValue);
-      }
-
-      CodeTable codeTable = null;
-      final TableReference table = column.getTable();
-      if (table instanceof RecordDefinition) {
-        final RecordDefinition recordDefinition = (RecordDefinition)table;
-        final String fieldName = column.getName();
-        codeTable = recordDefinition.getCodeTableByFieldName(fieldName);
-        if (codeTable instanceof RecordDefinitionProxy) {
-          final RecordDefinitionProxy proxy = (RecordDefinitionProxy)codeTable;
-          if (proxy.getRecordDefinition() == recordDefinition) {
-            codeTable = null;
-          }
-        }
-        if (codeTable != null) {
-          final Identifier id = codeTable.getIdentifier(this.queryValue);
-          if (id == null) {
-            this.displayValue = this.queryValue;
-          } else {
-            setQueryValue(id);
-            final List<Object> values = codeTable.getValues(id);
-            if (values.size() == 1) {
-              this.displayValue = values.get(0);
-            } else {
-              this.displayValue = Strings.toString(":", values);
-            }
-          }
-        }
-      }
-    }
-  }
-
   @Override
-  public void setFieldDefinition(final FieldDefinition field) {
-    if (field != null) {
-      this.column = field;
-      if (field instanceof JdbcFieldDefinition) {
-        this.jdbcField = (JdbcFieldDefinition)field;
-      } else {
-        this.jdbcField = JdbcFieldDefinitions.newFieldDefinition(this.queryValue);
-      }
-      if (!this.dontConvert) {
-        this.queryValue = field.toFieldValue(this.queryValue);
-      }
-      CodeTable codeTable = null;
-      if (field != null) {
-        final RecordDefinition recordDefinition = field.getRecordDefinition();
-        if (recordDefinition != null) {
-          final String fieldName = field.getName();
-          codeTable = recordDefinition.getCodeTableByFieldName(fieldName);
-          if (codeTable instanceof RecordDefinitionProxy) {
-            final RecordDefinitionProxy proxy = (RecordDefinitionProxy)codeTable;
-            if (proxy.getRecordDefinition() == recordDefinition) {
-              codeTable = null;
+  public void setColumn(final ColumnReference column) {
+    if (column != null) {
+      this.column = column;
+      if (column != null) {
+        final FieldDefinition field = column.getFieldDefinition();
+        if (field instanceof JdbcFieldDefinition) {
+          this.jdbcField = (JdbcFieldDefinition)field;
+        } else {
+          this.jdbcField = JdbcFieldDefinitions.newFieldDefinition(this.queryValue);
+        }
+        if (!this.dontConvert) {
+          this.queryValue = column.toFieldValue(this.queryValue);
+        }
+        CodeTable codeTable = null;
+        final TableReferenceProxy table = column.getTable();
+        if (table != null) {
+          final TableReference tableRef = table.getTableReference();
+          if (tableRef instanceof final RecordDefinition recordDefinition) {
+            final String fieldName = column.getName();
+            codeTable = recordDefinition.getCodeTableByFieldName(fieldName);
+            if (codeTable instanceof RecordDefinitionProxy) {
+              final RecordDefinitionProxy proxy = (RecordDefinitionProxy)codeTable;
+              if (proxy.getRecordDefinition() == recordDefinition) {
+                codeTable = null;
+              }
             }
-          }
-          if (codeTable != null) {
-            final Identifier id = codeTable.getIdentifier(this.queryValue);
-            if (id == null) {
-              this.displayValue = this.queryValue;
-            } else {
-              setQueryValue(id);
-              final List<Object> values = codeTable.getValues(id);
-              if (values.size() == 1) {
-                this.displayValue = values.get(0);
+            if (codeTable != null) {
+              final Identifier id = codeTable.getIdentifier(this.queryValue);
+              if (id == null) {
+                this.displayValue = this.queryValue;
               } else {
-                this.displayValue = Strings.toString(":", values);
+                setQueryValue(id);
+                final List<Object> values = codeTable.getValues(id);
+                if (values.size() == 1) {
+                  this.displayValue = values.get(0);
+                } else {
+                  this.displayValue = Strings.toString(":", values);
+                }
               }
             }
           }
@@ -314,12 +377,12 @@ public class Value implements QueryValue {
   }
 
   public Value setQueryValue(final Object value) {
-    this.queryValue = getValue(value);
+    this.queryValue = toValue(value);
     return this;
   }
 
   public void setValue(Object value) {
-    value = getValue(value);
+    value = toValue(value);
     if (this.column.getName() == JdbcFieldDefinitions.UNKNOWN) {
       this.column = JdbcFieldDefinitions.newFieldDefinition(value);
     }
@@ -333,35 +396,7 @@ public class Value implements QueryValue {
 
   @Override
   public String toString() {
-    if (this.displayValue == null) {
-      return "null";
-    } else if (this.displayValue instanceof Number) {
-      final Object value = this.displayValue;
-      return DataTypes.toString(value);
-    } else if (this.displayValue instanceof Date) {
-      final Date date = (Date)this.displayValue;
-      final String stringValue = Dates.format("yyyy-MM-dd", date);
-      return "{d '" + stringValue + "'}";
-    } else if (this.displayValue instanceof Time) {
-      final Time time = (Time)this.displayValue;
-      final String stringValue = Dates.format("HH:mm:ss", time);
-      return "{t '" + stringValue + "'}";
-    } else if (this.displayValue instanceof Instant) {
-      final Instant time = (Instant)this.displayValue;
-      final String stringValue = Dates.format("yyyy-MM-ddTHH:mm:ss.S", time);
-      return "{i '" + stringValue + "'}";
-    } else if (this.displayValue instanceof Timestamp) {
-      final Timestamp time = (Timestamp)this.displayValue;
-      final String stringValue = Dates.format("yyyy-MM-dd HH:mm:ss.S", time);
-      return "{ts '" + stringValue + "'}";
-    } else if (this.displayValue instanceof java.util.Date) {
-      final java.util.Date time = (java.util.Date)this.displayValue;
-      final String stringValue = Dates.format("yyyy-MM-dd HH:mm:ss.S", time);
-      return "{ts '" + stringValue + "'}";
-    } else {
-      final Object value = this.displayValue;
-      final String string = DataTypes.toString(value);
-      return "'" + string.replaceAll("'", "''") + "'";
-    }
+    final Object displayValue = this.displayValue;
+    return toString(displayValue);
   }
 }

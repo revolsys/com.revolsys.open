@@ -1,18 +1,22 @@
 package com.revolsys.record.query;
 
-import org.jeometry.common.data.type.DataType;
-
 import com.revolsys.collection.map.MapEx;
+import com.revolsys.data.type.DataType;
 
 public class NotEqual extends BinaryCondition {
 
   public NotEqual(final QueryValue left, final QueryValue right) {
-    super(left, "<>", right);
+    super(left, "<>", "ne", right);
   }
 
   @Override
   public NotEqual clone() {
     return (NotEqual)super.clone();
+  }
+
+  @Override
+  public NotEqual newCondition(final QueryValue left, final QueryValue right) {
+    return new NotEqual(left, right);
   }
 
   @Override
@@ -25,5 +29,4 @@ public class NotEqual extends BinaryCondition {
 
     return !DataType.equal(value1, value2);
   }
-
 }

@@ -46,22 +46,20 @@ import javax.measure.Unit;
 import javax.measure.quantity.Area;
 import javax.measure.quantity.Length;
 
-import org.jeometry.common.data.type.DataTypeProxy;
-import org.jeometry.common.data.type.DataTypes;
-import org.jeometry.common.function.BiConsumerDouble;
-import org.jeometry.common.function.BiFunctionDouble;
-import org.jeometry.common.function.Consumer3Double;
-import org.jeometry.common.function.Consumer4Double;
-import org.jeometry.common.function.Function4Double;
-import org.jeometry.common.number.Doubles;
-import org.jeometry.coordinatesystem.operation.CoordinatesOperation;
-import org.jeometry.coordinatesystem.operation.CoordinatesOperationPoint;
-
+import com.revolsys.data.type.DataTypeProxy;
+import com.revolsys.data.type.DataTypes;
+import com.revolsys.function.BiConsumerDouble;
+import com.revolsys.function.BiFunctionDouble;
+import com.revolsys.function.Consumer3Double;
+import com.revolsys.function.Consumer4Double;
+import com.revolsys.function.Function4Double;
 import com.revolsys.geometry.algorithm.Centroid;
 import com.revolsys.geometry.algorithm.ConvexHull;
 import com.revolsys.geometry.algorithm.InteriorPointArea;
 import com.revolsys.geometry.algorithm.InteriorPointLine;
 import com.revolsys.geometry.algorithm.PointLocator;
+import com.revolsys.geometry.coordinatesystem.operation.CoordinatesOperation;
+import com.revolsys.geometry.coordinatesystem.operation.CoordinatesOperationPoint;
 import com.revolsys.geometry.graph.linemerge.LineMerger;
 import com.revolsys.geometry.model.editor.AbstractGeometryEditor;
 import com.revolsys.geometry.model.editor.BoundingBoxEditor;
@@ -79,6 +77,7 @@ import com.revolsys.geometry.operation.relate.RelateOp;
 import com.revolsys.geometry.operation.union.UnaryUnionOp;
 import com.revolsys.geometry.operation.valid.GeometryValidationError;
 import com.revolsys.geometry.operation.valid.IsValidOp;
+import com.revolsys.number.Doubles;
 import com.revolsys.record.io.format.wkt.EWktWriter;
 import com.revolsys.util.Emptyable;
 import com.revolsys.util.Pair;
@@ -922,7 +921,7 @@ public interface Geometry extends BoundingBoxProxy, Cloneable, Comparable<Object
 
   default Geometry difference(final Geometry other) {
     // special case: if A.isEmpty ==> empty; if B.isEmpty ==> A
-    if (this.isEmpty()) {
+    if (isEmpty()) {
       return OverlayOp.newEmptyResult(OverlayOp.DIFFERENCE, this, other, getGeometryFactory());
     } else if (other.isEmpty()) {
       return clone();
@@ -1898,7 +1897,7 @@ public interface Geometry extends BoundingBoxProxy, Cloneable, Comparable<Object
      * TODO: MD - add optimization for P-A case using Point-In-Polygon
      */
     final GeometryFactory geometryFactory = getGeometryFactory();
-    if (this.isEmpty() || geometry.isEmpty()) {
+    if (isEmpty() || geometry.isEmpty()) {
       // special case: if one input is empty ==> empty
       return OverlayOp.newEmptyResult(OverlayOp.INTERSECTION, this, geometry, geometryFactory);
     } else if (isHeterogeneousGeometryCollection()) {
@@ -2008,7 +2007,9 @@ public interface Geometry extends BoundingBoxProxy, Cloneable, Comparable<Object
    *      s are considered to be equal by the <code>equalsExact</code> method.
    */
   default boolean isEquivalentClass(final Geometry other) {
-    return this.getClass().getName().equals(other.getClass().getName());
+    return getClass().getName()
+      .equals(other.getClass()
+        .getName());
   }
 
   default boolean isGeometryCollection() {
@@ -2055,6 +2056,10 @@ public interface Geometry extends BoundingBoxProxy, Cloneable, Comparable<Object
       return geometryDistance < distance;
 
     }
+  }
+
+  default boolean isProjected() {
+    return getGeometryFactory().isProjected();
   }
 
   default boolean isRectangle() {
@@ -2343,14 +2348,14 @@ public interface Geometry extends BoundingBoxProxy, Cloneable, Comparable<Object
 
   default Geometry symDifference(final Geometry other) {
     // handle empty geometry cases
-    if (this.isEmpty() || other.isEmpty()) {
+    if (isEmpty() || other.isEmpty()) {
       // both empty - check dimensions
-      if (this.isEmpty() && other.isEmpty()) {
+      if (isEmpty() && other.isEmpty()) {
         return OverlayOp.newEmptyResult(OverlayOp.SYMDIFFERENCE, this, other, getGeometryFactory());
       }
 
       // special case: if either input is empty ==> result = other arg
-      if (this.isEmpty()) {
+      if (isEmpty()) {
         return other.clone();
       }
       if (other.isEmpty()) {

@@ -115,7 +115,7 @@ public class IntHashMap<T> implements Map<Integer, T>, Cloneable, Serializable {
       IntEntry<T> n = null;
       if (IntHashMap.this.size != 0) { // advance to first entry
         while (i > 0 && (n = t[--i]) == null) {
-          /* NoOp */;
+          /* NoOp */
         }
       }
       this.next = n;
@@ -1063,6 +1063,29 @@ public class IntHashMap<T> implements Map<Integer, T>, Cloneable, Serializable {
   @Override
   public int size() {
     return this.size;
+  }
+
+  @Override
+  public String toString() {
+    final var i = entrySet().iterator();
+    if (!i.hasNext()) {
+      return "{}";
+    }
+
+    final StringBuilder sb = new StringBuilder();
+    sb.append('{');
+    for (;;) {
+      final var e = i.next();
+      final var key = e.getKey();
+      final var value = e.getValue();
+      sb.append(key);
+      sb.append('=');
+      sb.append(value);
+      if (!i.hasNext()) {
+        return sb.append('}').toString();
+      }
+      sb.append(',').append(' ');
+    }
   }
 
   /**

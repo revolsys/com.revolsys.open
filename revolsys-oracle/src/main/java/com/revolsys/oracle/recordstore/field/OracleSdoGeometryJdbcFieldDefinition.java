@@ -1,6 +1,5 @@
 package com.revolsys.oracle.recordstore.field;
 
-import java.io.IOException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -14,9 +13,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.exception.Exceptions;
-
+import com.revolsys.data.type.DataType;
 import com.revolsys.geometry.model.BoundingBox;
 import com.revolsys.geometry.model.ClockDirection;
 import com.revolsys.geometry.model.Geometry;
@@ -36,7 +33,8 @@ import com.revolsys.jdbc.field.JdbcFieldDefinition;
 import com.revolsys.jdbc.io.AbstractJdbcRecordStore;
 import com.revolsys.jdbc.io.JdbcRecordDefinition;
 import com.revolsys.record.query.ColumnIndexes;
-import com.revolsys.record.query.Query;
+import com.revolsys.record.query.QueryStatement;
+import com.revolsys.record.query.SqlAppendable;
 import com.revolsys.record.schema.RecordDefinition;
 import com.revolsys.record.schema.RecordStore;
 import com.revolsys.util.Property;
@@ -64,10 +62,10 @@ public class OracleSdoGeometryJdbcFieldDefinition extends JdbcFieldDefinition {
   private final int oracleSrid;
 
   public OracleSdoGeometryJdbcFieldDefinition(final String dbName, final String name,
-    final DataType type, final int sqlType, final boolean required, final String description,
-    final Map<String, Object> properties, final GeometryFactory geometryFactory,
-    final int axisCount, final int oracleSrid) {
-    super(dbName, name, type, sqlType, 0, 0, required, description, properties);
+    final DataType type, final int sqlType, final String dbDataType, final boolean required,
+    final String description, final Map<String, Object> properties,
+    final GeometryFactory geometryFactory, final int axisCount, final int oracleSrid) {
+    super(dbName, name, type, sqlType, dbDataType, 0, 0, required, description, properties);
     setGeometryFactory(geometryFactory);
     this.axisCount = axisCount;
     this.oracleSrid = oracleSrid;
@@ -135,31 +133,28 @@ public class OracleSdoGeometryJdbcFieldDefinition extends JdbcFieldDefinition {
   }
 
   @Override
-  public void appendSelect(final Query query, final RecordStore recordStore, final Appendable sql) {
-    try {
-      super.appendName(sql);
-      sql.append(".SDO_GTYPE, ");
-      super.appendName(sql);
-      sql.append(".SDO_POINT.X, ");
-      super.appendName(sql);
-      sql.append(".SDO_POINT.Y, ");
-      super.appendName(sql);
-      sql.append(".SDO_POINT.Z, ");
-      super.appendName(sql);
-      sql.append(".SDO_ELEM_INFO, ");
-      super.appendName(sql);
-      sql.append(".SDO_ORDINATES");
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
-    }
+  public void appendSelect(final QueryStatement statement, final RecordStore recordStore,
+    final SqlAppendable sql) {
+    super.appendColumnName(sql);
+    sql.append(".SDO_GTYPE, ");
+    super.appendColumnName(sql);
+    sql.append(".SDO_POINT.X, ");
+    super.appendColumnName(sql);
+    sql.append(".SDO_POINT.Y, ");
+    super.appendColumnName(sql);
+    sql.append(".SDO_POINT.Z, ");
+    super.appendColumnName(sql);
+    sql.append(".SDO_ELEM_INFO, ");
+    super.appendColumnName(sql);
+    sql.append(".SDO_ORDINATES");
   }
 
   @Override
   public OracleSdoGeometryJdbcFieldDefinition clone() {
     final GeometryFactory geometryFactory = getGeometryFactory();
     final OracleSdoGeometryJdbcFieldDefinition clone = new OracleSdoGeometryJdbcFieldDefinition(
-      getDbName(), getName(), getDataType(), getSqlType(), isRequired(), getDescription(),
-      getProperties(), geometryFactory, this.axisCount, this.oracleSrid);
+      getDbName(), getName(), getDataType(), getSqlType(), getDbDataType(), isRequired(),
+      getDescription(), getProperties(), geometryFactory, this.axisCount, this.oracleSrid);
     postClone(clone);
     return clone;
   }
@@ -199,7 +194,7 @@ public class OracleSdoGeometryJdbcFieldDefinition extends JdbcFieldDefinition {
 
   @Override
   public Object getValueFromResultSet(final RecordDefinition recordDefinition,
-    final ResultSet resultSet, final ColumnIndexes indexes, final boolean internStrings)
+    int fieldIndex, final ResultSet resultSet, final ColumnIndexes indexes, final boolean internStrings)
     throws SQLException {
     Object value;
     final int geometryTypeIndex = indexes.incrementAndGet();

@@ -9,6 +9,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -18,60 +19,85 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.function.Function;
 
 import javax.sql.DataSource;
 
-import org.jeometry.common.data.identifier.Identifier;
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.data.type.DataTypes;
-import org.jeometry.common.exception.Exceptions;
-import org.jeometry.common.io.PathName;
-import org.jeometry.common.logging.Logs;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
-import org.springframework.transaction.PlatformTransactionManager;
+import jakarta.annotation.PreDestroy;
+
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
-import com.revolsys.collection.ResultPager;
+import com.revolsys.collection.iterator.BaseIterable;
+import com.revolsys.collection.list.ListEx;
+import com.revolsys.collection.list.Lists;
 import com.revolsys.collection.map.Maps;
+import com.revolsys.comparator.CompareUtil;
+import com.revolsys.data.identifier.Identifier;
+import com.revolsys.data.type.DataType;
+import com.revolsys.exception.Exceptions;
+import com.revolsys.io.PathName;
 import com.revolsys.io.PathUtil;
 import com.revolsys.jdbc.JdbcConnection;
+import com.revolsys.jdbc.JdbcDataSource;
+import com.revolsys.jdbc.JdbcDataSourceWrapper;
+import com.revolsys.jdbc.JdbcDatabaseFactory;
 import com.revolsys.jdbc.field.JdbcFieldAdder;
 import com.revolsys.jdbc.field.JdbcFieldDefinition;
 import com.revolsys.jdbc.field.JdbcFieldFactory;
 import com.revolsys.jdbc.field.JdbcFieldFactoryAdder;
+import com.revolsys.logging.Logs;
 import com.revolsys.record.ArrayRecord;
 import com.revolsys.record.Record;
 import com.revolsys.record.RecordFactory;
 import com.revolsys.record.RecordState;
 import com.revolsys.record.code.CodeTable;
-import com.revolsys.record.io.RecordIterator;
 import com.revolsys.record.io.RecordReader;
 import com.revolsys.record.io.RecordStoreExtension;
-import com.revolsys.record.io.RecordStoreQueryReader;
 import com.revolsys.record.io.RecordWriter;
 import com.revolsys.record.property.GlobalIdProperty;
+import com.revolsys.record.query.AbstractReturningQueryStatement;
 import com.revolsys.record.query.ColumnIndexes;
+import com.revolsys.record.query.ColumnReference;
+import com.revolsys.record.query.DeleteStatement;
+import com.revolsys.record.query.InsertStatement;
+import com.revolsys.record.query.InsertStatement.InsertStatementBatch;
 import com.revolsys.record.query.Q;
 import com.revolsys.record.query.Query;
 import com.revolsys.record.query.QueryValue;
+import com.revolsys.record.query.SqlAppendable;
+import com.revolsys.record.query.StringBuilderSqlAppendable;
 import com.revolsys.record.query.TableReference;
+import com.revolsys.record.query.UpdateStatement;
 import com.revolsys.record.schema.AbstractRecordStore;
 import com.revolsys.record.schema.FieldDefinition;
 import com.revolsys.record.schema.RecordDefinition;
+import com.revolsys.record.schema.RecordDefinitionBuilder;
 import com.revolsys.record.schema.RecordDefinitionImpl;
 import com.revolsys.record.schema.RecordDefinitionProxy;
 import com.revolsys.record.schema.RecordStore;
 import com.revolsys.record.schema.RecordStoreSchema;
 import com.revolsys.record.schema.RecordStoreSchemaElement;
 import com.revolsys.transaction.Transaction;
-import com.revolsys.transaction.TransactionOptions;
+import com.revolsys.util.BaseCloseable;
 import com.revolsys.util.Booleans;
 import com.revolsys.util.Property;
 
-import jakarta.annotation.PreDestroy;
-
 public abstract class AbstractJdbcRecordStore extends AbstractRecordStore
   implements JdbcRecordStore, RecordStoreExtension {
+  public record CatalogueSchema(String catalog, String schema)
+    implements Comparable<CatalogueSchema> {
+    @Override
+    public int compareTo(final CatalogueSchema o) {
+      var compare = CompareUtil.compare(this.catalog, o.catalog);
+      if (compare == 0) {
+        compare = CompareUtil.compare(this.schema, o.schema);
+      }
+      return compare;
+    }
+
+  }
+
   public static final List<String> DEFAULT_PERMISSIONS = Arrays.asList("SELECT");
 
   private final Set<String> allSchemaNames = new TreeSet<>();
@@ -86,7 +112,7 @@ public abstract class AbstractJdbcRecordStore extends AbstractRecordStore
 
   private JdbcDatabaseFactory databaseFactory;
 
-  private DataSource dataSource;
+  private JdbcDataSource dataSource;
 
   private final Object exceptionWriterKey = new Object();
 
@@ -96,13 +122,13 @@ public abstract class AbstractJdbcRecordStore extends AbstractRecordStore
 
   private final Map<String, JdbcFieldAdder> fieldDefinitionAdders = new HashMap<>();
 
+  private final Map<Integer, JdbcFieldAdder> fieldDefinitionAdderByTypeId = new HashMap<>();
+
   private boolean flushBetweenTypes;
 
   private boolean lobAsString = false;
 
   private String primaryKeySql;
-
-  private String primaryKeyTableCondition;
 
   private String schemaPermissionsSql;
 
@@ -114,13 +140,15 @@ public abstract class AbstractJdbcRecordStore extends AbstractRecordStore
 
   private String sqlSuffix;
 
-  private DataSourceTransactionManager transactionManager;
-
   private boolean usesSchema = true;
 
   private final Object writerKey = new Object();
 
-  private boolean useUpperCaseNames = true;
+  private boolean useUpperCaseNames = false;
+
+  protected Set<String> ignoreCatalogues = new HashSet<>();
+
+  protected Set<String> ignoreSchemas = new HashSet<>();
 
   public AbstractJdbcRecordStore() {
     this(ArrayRecord.FACTORY);
@@ -166,16 +194,16 @@ public abstract class AbstractJdbcRecordStore extends AbstractRecordStore
     final int sqlType = resultSetMetaData.getColumnType(columnIndex);
     final int length = resultSetMetaData.getPrecision(columnIndex);
     final int scale = resultSetMetaData.getScale(columnIndex);
-    return addField(recordDefinition, columnName, fieldName, dataType, sqlType, length, scale,
+    return addField(recordDefinition, columnName, fieldName, sqlType, dataType, length, scale,
       false, null);
   }
 
   protected JdbcFieldDefinition addField(final JdbcRecordDefinition recordDefinition,
-    final String dbColumnName, final String name, final String dataType, final int sqlType,
+    final String dbColumnName, final String name, final int sqlType, final String dbDataType,
     final int length, final int scale, final boolean required, final String description) {
-    final JdbcFieldAdder fieldAdder = getFieldAdder(dataType);
+    final JdbcFieldAdder fieldAdder = getFieldAdder(dbDataType, sqlType);
     return (JdbcFieldDefinition)fieldAdder.addField(this, recordDefinition, dbColumnName, name,
-      dataType, sqlType, length, scale, required, description);
+      sqlType, dbDataType, length, scale, required, description);
   }
 
   protected void addField(final ResultSetMetaData resultSetMetaData,
@@ -187,8 +215,13 @@ public abstract class AbstractJdbcRecordStore extends AbstractRecordStore
     final int scale = resultSetMetaData.getScale(i);
     final boolean required = false;
     final String fieldName = toUpperIfNeeded(name);
-    addField(recordDefinition, name, fieldName, dataType, sqlType, length, scale, required,
+    addField(recordDefinition, name, fieldName, sqlType, dataType, length, scale, required,
       description);
+  }
+
+  public void addFieldAdder(final int typeId, final JdbcFieldFactory fieldFactory) {
+    final var fieldAdder = new JdbcFieldFactoryAdder(fieldFactory);
+    this.fieldDefinitionAdderByTypeId.put(typeId, fieldAdder);
   }
 
   protected void addFieldAdder(final String sqlTypeName, final DataType dataType) {
@@ -206,7 +239,8 @@ public abstract class AbstractJdbcRecordStore extends AbstractRecordStore
   }
 
   /**
-   * Add a new field definition for record definitions that don't have a primary key.
+   * Add a new field definition for record definitions that don't have a primary
+   * key.
    *
    * @param recordDefinition
    */
@@ -222,24 +256,40 @@ public abstract class AbstractJdbcRecordStore extends AbstractRecordStore
     }
   }
 
+  private void appendIdEquals(final SqlAppendable sqlBuffer, final List<FieldDefinition> idFields) {
+    boolean first = true;
+    for (final FieldDefinition idField : idFields) {
+      if (first) {
+        first = false;
+      } else {
+        sqlBuffer.append(" AND ");
+      }
+      idField.appendColumnName(sqlBuffer, false);
+      sqlBuffer.append(" = ");
+      ((JdbcFieldDefinition)idField).addStatementPlaceHolder(sqlBuffer);
+    }
+  }
+
   @Override
   @PreDestroy
-  public synchronized void close() {
-    try {
-      super.close();
-      if (this.databaseFactory != null && this.dataSource != null) {
-        JdbcDatabaseFactory.closeDataSource(this.dataSource);
+  public void close() {
+    try (
+      var _ = this.lock.lockX()) {
+      try {
+        super.close();
+        if (this.databaseFactory != null && this.dataSource != null) {
+          BaseCloseable.closeValue(this.dataSource);
+        }
+      } finally {
+        this.allSchemaNames.clear();
+        this.fieldDefinitionAdders.clear();
+        this.databaseFactory = null;
+        this.dataSource = null;
+        this.excludeTablePatterns.clear();
+        this.sequenceTypeSqlMap.clear();
+        this.sqlPrefix = null;
+        this.sqlSuffix = null;
       }
-    } finally {
-      this.allSchemaNames.clear();
-      this.fieldDefinitionAdders.clear();
-      this.transactionManager = null;
-      this.databaseFactory = null;
-      this.dataSource = null;
-      this.excludeTablePatterns.clear();
-      this.sequenceTypeSqlMap.clear();
-      this.sqlPrefix = null;
-      this.sqlSuffix = null;
     }
   }
 
@@ -248,6 +298,27 @@ public abstract class AbstractJdbcRecordStore extends AbstractRecordStore
     final RecordState state = RecordState.DELETED;
     write(record, state);
     return true;
+  }
+
+  @Override
+  public int deleteRecords(final DeleteStatement delete) {
+    final String sql = delete.toSql();
+    return transactionCall(() -> {
+      try (
+        JdbcConnection connection = getJdbcConnection()) {
+        // It's important to have this in an inner try. Otherwise the exceptions
+        // won't get caught on closing the writer and the transaction won't get
+        // rolled back.
+        try (
+          final PreparedStatement statement = connection.prepareStatement(sql)) {
+          final var parameters = Collections.<String, Object> emptyMap();
+          delete.appendParameters(1, parameters, statement);
+          return statement.executeUpdate();
+        } catch (final SQLException e) {
+          throw connection.getException("delete", sql, e);
+        }
+      }
+    });
   }
 
   @Override
@@ -266,32 +337,160 @@ public abstract class AbstractJdbcRecordStore extends AbstractRecordStore
       }
     }
     final String sql = query.newDeleteSql();
-    try (
-      Transaction transaction = newTransaction(com.revolsys.transaction.Propagation.REQUIRED)) {
-      // It's important to have this in an inner try. Otherwise the exceptions
-      // won't get caught on closing the writer and the transaction won't get
-      // rolled back.
+    return transactionCall(() -> {
       try (
-        JdbcConnection connection = getJdbcConnection(isAutoCommit());
-        final PreparedStatement statement = connection.prepareStatement(sql)) {
-
-        setPreparedStatementParameters(statement, query);
-        return statement.executeUpdate();
-      } catch (final SQLException e) {
-        transaction.setRollbackOnly();
-        throw new RuntimeException("Unable to delete : " + sql, e);
-      } catch (final RuntimeException e) {
-        transaction.setRollbackOnly();
-        throw e;
-      } catch (final Error e) {
-        transaction.setRollbackOnly();
-        throw e;
+        JdbcConnection connection = getJdbcConnection()) {
+        // It's important to have this in an inner try. Otherwise the exceptions
+        // won't get caught on closing the writer and the transaction won't get
+        // rolled back.
+        try (
+          final PreparedStatement statement = connection.prepareStatement(sql)) {
+          final var parameters = Collections.<String, Object> emptyMap();
+          query.appendParameters(1, parameters, statement);
+          return statement.executeUpdate();
+        } catch (final SQLException e) {
+          throw connection.getException("delete", sql, e);
+        }
       }
+    });
+  }
+
+  void executeInsert(final JdbcConnection connection, final RecordDefinition recordDefinition,
+    final String sql, final PreparedStatement statement, final Record record) {
+    try {
+      executeUpdate(statement);
+      try (
+        final ResultSet generatedKeyResultSet = statement.getGeneratedKeys()) {
+        if (generatedKeyResultSet.next()) {
+          setGeneratedValues(recordDefinition, generatedKeyResultSet, record);
+        }
+      }
+    } catch (final SQLException e) {
+      throw connection.getException("insert", sql, e);
     }
+  }
+
+  @Override
+  public int executeInsertCount(final InsertStatement queryStatement) {
+    return executeQueryStatementCount(queryStatement);
+  }
+
+  @Override
+  public <V> V executeInsertRecords(final InsertStatement insert,
+    final Function<BaseIterable<Record>, V> action) {
+    return executeReturningStatementRecords(insert, action);
+  }
+
+  @Override
+  public long executeInsertStatementBatch(final InsertStatement insertStatement,
+    final Consumer<InsertStatementBatch> action) {
+    return transactionCall(() -> {
+      final String sql = insertStatement.toSql();
+      try (
+        JdbcConnection connection = getJdbcConnection()) {
+        // It's important to have this in an inner try. Otherwise the exceptions
+        // won't get caught on closing the writer and the transaction won't get
+        // rolled back.
+
+        try (
+          final var statement = connection.prepareStatement(sql)) {
+          final var batch = new JdbcInsertStatementBatch(insertStatement, connection, statement);
+          action.accept(batch);
+          return -1;
+        } catch (final SQLException e) {
+          final var sqlString = insertStatement.toString();
+          throw connection.getException("execute", sqlString, e);
+        }
+      }
+    });
+  }
+
+  protected int executeQueryStatementCount(
+    final AbstractReturningQueryStatement<?> queryStatement) {
+    final String sql = queryStatement.toSql();
+    return transactionCall(() -> {
+      try (
+        JdbcConnection connection = getJdbcConnection()) {
+        // It's important to have this in an inner try. Otherwise the exceptions
+        // won't get caught on closing the writer and the transaction won't get
+        // rolled back.
+        try (
+          final PreparedStatement statement = connection.prepareStatement(sql)) {
+          final var parameters = Collections.<String, Object> emptyMap();
+          queryStatement.appendParameters(1, parameters, statement);
+          return statement.executeUpdate();
+        } catch (final SQLException e) {
+          final var sqlString = queryStatement.toString();
+          throw connection.getException("execute", sqlString, e);
+        }
+      }
+    });
+  }
+
+  private <V> V executeReturningStatementRecords(
+    final AbstractReturningQueryStatement<?> queryStatement,
+    final Function<BaseIterable<Record>, V> action) {
+    return transactionCall(() -> {
+      queryStatement.ensureReturning();
+      final String sql = queryStatement.toSql();
+      try (
+        JdbcConnection connection = getJdbcConnection()) {
+        // It's important to have this in an inner try. Otherwise the exceptions
+        // won't get caught on closing the writer and the transaction won't get
+        // rolled back.
+
+        try (
+          final PreparedStatement statement = connection.prepareStatement(sql)) {
+          final var parameters = Collections.<String, Object> emptyMap();
+          queryStatement.appendParameters(1, parameters, statement);
+          ListEx<? extends ColumnReference> columns;
+          RecordDefinition recordDefinition;
+          if (queryStatement.isReturningAll()) {
+            recordDefinition = queryStatement.getRecordDefinition();
+            columns = recordDefinition.getFields();
+          } else {
+            columns = queryStatement.getReturning();
+            final var rdBuilder = new RecordDefinitionBuilder(queryStatement.getRecordDefinition()
+              .getName());
+            queryStatement.getReturning()
+              .forEach(column -> {
+                if (column instanceof final FieldDefinition field) {
+                  rdBuilder.addField(field);
+                } else if (column instanceof final FieldDefinition field) {
+                  rdBuilder.addField(field);
+                } else {
+                  rdBuilder.addField(column.getName(), column.getDataType());
+                }
+              });
+            recordDefinition = rdBuilder.getRecordDefinition();
+          }
+          try (
+            var resultSet = statement.executeQuery();
+            final var records = new JdbcResultSetIterator(this, recordDefinition, columns,
+              resultSet);) {
+            return action.apply(records);
+          }
+        } catch (final SQLException e) {
+          final var sqlString = queryStatement.toString();
+          throw connection.getException("execute", sqlString, e);
+        }
+      }
+    });
   }
 
   public void executeUpdate(final PreparedStatement statement) throws SQLException {
     statement.executeUpdate();
+  }
+
+  @Override
+  public int executeUpdateCount(final UpdateStatement queryStatement) {
+    return executeQueryStatementCount(queryStatement);
+  }
+
+  @Override
+  public <V> V executeUpdateRecords(final UpdateStatement update,
+    final Function<BaseIterable<Record>, V> action) {
+    return executeReturningStatementRecords(update, action);
   }
 
   public Set<String> getAllSchemaNames() {
@@ -302,23 +501,45 @@ public abstract class AbstractJdbcRecordStore extends AbstractRecordStore
     return this.batchSize;
   }
 
+  public String getCatalogueName() {
+    return null;
+  }
+
   public List<String> getColumnNames(final String typePath) {
     final RecordDefinition recordDefinition = getRecordDefinition(typePath);
     return recordDefinition.getFieldNames();
   }
 
-  protected Set<String> getDatabaseSchemaNames() {
-    final Set<String> schemaNames = new TreeSet<>();
+  protected Set<CatalogueSchema> getDatabaseSchemaNames() {
+    final Set<CatalogueSchema> schemaNames = new TreeSet<>();
     try {
-      try (
-        final Connection connection = getJdbcConnection();
-        final PreparedStatement statement = connection.prepareStatement(this.schemaPermissionsSql);
-        final ResultSet resultSet = statement.executeQuery();) {
-        while (resultSet.next()) {
-          final String schemaName = resultSet.getString("SCHEMA_NAME");
-          addAllSchemaNames(schemaName);
-          if (!isSchemaExcluded(schemaName)) {
-            schemaNames.add(schemaName);
+      if (Property.hasValue(this.schemaPermissionsSql)) {
+        try (
+          final Connection connection = getJdbcConnection();
+          final PreparedStatement statement = connection
+            .prepareStatement(this.schemaPermissionsSql);
+          final ResultSet resultSet = statement.executeQuery();) {
+          while (resultSet.next()) {
+            final String schemaName = resultSet.getString("SCHEMA_NAME");
+            addAllSchemaNames(schemaName);
+            if (!isSchemaExcluded(schemaName)) {
+              schemaNames.add(new CatalogueSchema(null, schemaName));
+            }
+          }
+        }
+      } else {
+        final String baseCatalogueName = getCatalogueName();
+        try (
+          final var connection = getJdbcConnection();
+          final var rs = connection.getMetaData()
+            .getSchemas(baseCatalogueName, null)) {
+          while (rs.next()) {
+            final var catalogueName = rs.getString("TABLE_CATALOG");
+            final String schemaName = toUpperIfNeeded(rs.getString("TABLE_SCHEM"));
+            if (!this.ignoreCatalogues.contains(catalogueName)
+              && !this.ignoreSchemas.contains(schemaName)) {
+              schemaNames.add(new CatalogueSchema(catalogueName, schemaName));
+            }
           }
         }
       }
@@ -328,7 +549,8 @@ public abstract class AbstractJdbcRecordStore extends AbstractRecordStore
     return schemaNames;
   }
 
-  protected DataSource getDataSource() {
+  @Override
+  public JdbcDataSource getDataSource() {
     return this.dataSource;
   }
 
@@ -351,7 +573,18 @@ public abstract class AbstractJdbcRecordStore extends AbstractRecordStore
   public JdbcFieldAdder getFieldAdder(final String dataType) {
     JdbcFieldAdder fieldAdder = this.fieldDefinitionAdders.get(dataType);
     if (fieldAdder == null) {
-      fieldAdder = new JdbcFieldAdder(DataTypes.OBJECT);
+      fieldAdder = JdbcFieldAdder.OBJECT;
+    }
+    return fieldAdder;
+  }
+
+  public JdbcFieldAdder getFieldAdder(final String dataType, final int typeId) {
+    JdbcFieldAdder fieldAdder = this.fieldDefinitionAdders.get(dataType);
+    if (fieldAdder == null) {
+      fieldAdder = this.fieldDefinitionAdderByTypeId.get(typeId);
+      if (fieldAdder == null) {
+        fieldAdder = JdbcFieldAdder.OBJECT;
+      }
     }
     return fieldAdder;
   }
@@ -371,18 +604,97 @@ public abstract class AbstractJdbcRecordStore extends AbstractRecordStore
     }
   }
 
-  @Override
-  public JdbcConnection getJdbcConnection() {
-    return new JdbcConnection(this.dataSource);
+  String getInsertSql(final JdbcRecordDefinition recordDefinition,
+    final boolean generatePrimaryKey) {
+    final String tableName = recordDefinition.getDbTableQualifiedName();
+    final boolean hasRowIdField = isIdFieldRowid(recordDefinition);
+    final StringBuilderSqlAppendable sqlBuffer = SqlAppendable.stringBuilder();
+    if (this.sqlPrefix != null) {
+      sqlBuffer.append(this.sqlPrefix);
+    }
+    sqlBuffer.append("insert ");
+
+    sqlBuffer.append(" into ");
+    sqlBuffer.append(tableName);
+    sqlBuffer.append(" (");
+    boolean first = true;
+    for (final FieldDefinition fieldDefinition : recordDefinition.getFields()) {
+      final JdbcFieldDefinition jdbcField = (JdbcFieldDefinition)fieldDefinition;
+      if (!jdbcField.isGenerated()) {
+        if (!(hasRowIdField && fieldDefinition.isIdField())) {
+          if (first) {
+            first = false;
+          } else {
+            sqlBuffer.append(',');
+          }
+          fieldDefinition.appendColumnName(sqlBuffer, false);
+        }
+      }
+    }
+
+    sqlBuffer.append(") VALUES (");
+    first = true;
+    for (final FieldDefinition fieldDefinition : recordDefinition.getFields()) {
+      final JdbcFieldDefinition jdbcField = (JdbcFieldDefinition)fieldDefinition;
+      if (!jdbcField.isGenerated()) {
+        final boolean idField = fieldDefinition.isIdField();
+        if (!(hasRowIdField && idField)) {
+          if (first) {
+            first = false;
+          } else {
+            sqlBuffer.append(',');
+          }
+          if (idField && generatePrimaryKey) {
+            final String primaryKeySql = getGeneratePrimaryKeySql(recordDefinition);
+            sqlBuffer.append(primaryKeySql);
+          } else {
+            jdbcField.addInsertStatementPlaceHolder(sqlBuffer, generatePrimaryKey);
+          }
+        }
+      }
+    }
+    sqlBuffer.append(")");
+    if (this.sqlSuffix != null) {
+      sqlBuffer.append(this.sqlSuffix);
+    }
+    return sqlBuffer.toSqlString();
   }
 
   @Override
-  public JdbcConnection getJdbcConnection(final boolean autoCommit) {
-    return new JdbcConnection(this.dataSource, autoCommit);
+  public JdbcConnection getJdbcConnection() {
+    try {
+      return this.dataSource.getConnection(this::initConnection);
+    } catch (final SQLException e) {
+      throw getException("connection", null, e);
+    }
   }
 
   protected Identifier getNextPrimaryKey(final String typePath) {
     return null;
+  }
+
+  public Record getNextRecord(final RecordDefinition recordDefinition,
+    final List<? extends QueryValue> expressions, final RecordFactory<Record> recordFactory,
+    final ResultSet resultSet) {
+    final Record record = recordFactory.newRecord(recordDefinition);
+    if (record != null) {
+      record.setState(RecordState.INITIALIZING);
+      final ColumnIndexes indexes = new ColumnIndexes();
+      int fieldIndex = 0;
+      for (final QueryValue expression : expressions) {
+        try {
+          final Object value = expression.getValueFromResultSet(recordDefinition, fieldIndex,
+            resultSet, indexes, false);
+          record.setValue(fieldIndex, value);
+          fieldIndex++;
+        } catch (final SQLException e) {
+          throw new RuntimeException(
+            "Unable to get value " + indexes.columnIndex + " from result set", e);
+        }
+      }
+      record.setState(RecordState.PERSISTED);
+    }
+    return record;
   }
 
   @Override
@@ -395,34 +707,38 @@ public abstract class AbstractJdbcRecordStore extends AbstractRecordStore
       query.setSql(null);
       query.clearOrderBy();
       final String sql;
-      if (query.isDistinct() || !query.getGroupBy().isEmpty()) {
+      if (query.isDistinct() || !query.getGroupBy()
+        .isEmpty()) {
         sql = "select count(mainquery.*) from (" + query.getSelectSql() + ") mainquery";
       } else {
         query.setSelect(Q.sql("count(*)"));
         sql = query.getSelectSql();
       }
-      try (
-        Transaction transaction = newTransaction(TransactionOptions.REQUIRED);
-        JdbcConnection connection = getJdbcConnection()) {
+      final Query query1 = query;
+      return transactionCall(() -> {
         try (
-          final PreparedStatement statement = connection.prepareStatement(sql)) {
-          setPreparedStatementParameters(statement, query);
+          JdbcConnection connection = getJdbcConnection()) {
           try (
-            final ResultSet resultSet = statement.executeQuery()) {
-            if (resultSet.next()) {
-              final int rowCount = resultSet.getInt(1);
-              return rowCount;
-            } else {
-              return 0;
+            final PreparedStatement statement = connection.prepareStatement(sql)) {
+            final var parameters = Collections.<String, Object> emptyMap();
+            query1.appendParameters(1, parameters, statement);
+            try (
+              final ResultSet resultSet = statement.executeQuery()) {
+              if (resultSet.next()) {
+                final int rowCount = resultSet.getInt(1);
+                return rowCount;
+              } else {
+                return 0;
+              }
             }
+          } catch (final SQLException e) {
+            throw connection.getException("getRecordCount", sql, e);
+          } catch (final IllegalArgumentException e) {
+            Logs.error(this, "Cannot get row count: " + query1, e);
+            return 0;
           }
-        } catch (final SQLException e) {
-          throw connection.getException("getRecordCount", sql, e);
-        } catch (final IllegalArgumentException e) {
-          Logs.error(this, "Cannot get row count: " + query, e);
-          return 0;
         }
-      }
+      });
     }
   }
 
@@ -480,15 +796,20 @@ public abstract class AbstractJdbcRecordStore extends AbstractRecordStore
       if (selectExpressions.isEmpty()) {
         selectExpressions = recordDefinition.getFieldDefinitions();
       }
-      for (final QueryValue expression : selectExpressions) {
-        final FieldDefinition newField = expression.addField(this, resultRecordDefinition,
-          resultSetMetaData, columnIndexes);
-        if (expression instanceof JdbcFieldDefinition) {
-          final JdbcFieldDefinition field = (JdbcFieldDefinition)expression;
-          if (field.getRecordDefinition() == recordDefinition
-            && recordDefinition.isIdField(field)) {
-            final String name = newField.getName();
-            resultRecordDefinition.setIdFieldName(name);
+      if (query.isSelectStar()) {
+        for (int i = 1; i < resultSetMetaData.getColumnCount() + 1; i++) {
+          addField(resultRecordDefinition, resultSetMetaData, i);
+        }
+      } else {
+        for (final QueryValue expression : selectExpressions) {
+          final FieldDefinition newField = expression.addField(this, resultRecordDefinition,
+            resultSetMetaData, columnIndexes);
+          if (expression instanceof final JdbcFieldDefinition field) {
+            if (field.getRecordDefinition() == recordDefinition
+              && recordDefinition.isIdField(field)) {
+              final String name = newField.getName();
+              resultRecordDefinition.setIdFieldName(name);
+            }
           }
         }
       }
@@ -497,17 +818,21 @@ public abstract class AbstractJdbcRecordStore extends AbstractRecordStore
 
       return resultRecordDefinition;
     } catch (final SQLException e) {
-      throw new IllegalArgumentException("Unable to load metadata for " + tablePath);
+      throw new IllegalArgumentException("Unable to load metadata for " + tablePath, e);
     }
   }
 
   @Override
   public RecordReader getRecords(final Query query) {
-    return newIterator(query, null);
+    return new JdbcQueryIterator(this, query);
   }
 
   public String getSchemaTablePermissionsSql() {
     return this.schemaTablePermissionsSql;
+  }
+
+  protected String getSelectSql(final Query query) {
+    return query.getSelectSql();
   }
 
   protected String getSequenceName(final JdbcRecordDefinition recordDefinition) {
@@ -522,9 +847,51 @@ public abstract class AbstractJdbcRecordStore extends AbstractRecordStore
     return this.sqlSuffix;
   }
 
-  @Override
-  public PlatformTransactionManager getTransactionManager() {
-    return this.transactionManager;
+  String getUpdateSql(final JdbcRecordDefinition recordDefinition) {
+    final String sqlPrefix = this.sqlPrefix;
+    final String sqlSuffix = this.sqlSuffix;
+    final List<FieldDefinition> idFields = recordDefinition.getIdFields();
+    if (idFields.isEmpty()) {
+      throw new RuntimeException("No primary key found for: " + recordDefinition);
+    } else {
+      final String tableName = recordDefinition.getDbTableQualifiedName();
+      final StringBuilderSqlAppendable sqlBuffer = SqlAppendable.stringBuilder();
+      if (sqlPrefix != null) {
+        sqlBuffer.append(sqlPrefix);
+      }
+      sqlBuffer.append("update ");
+
+      sqlBuffer.append(tableName);
+      sqlBuffer.append(" set ");
+      boolean first = true;
+      for (final FieldDefinition fieldDefinition : recordDefinition.getFields()) {
+        if (!idFields.contains(fieldDefinition)) {
+          final JdbcFieldDefinition jdbcFieldDefinition = (JdbcFieldDefinition)fieldDefinition;
+          if (!jdbcFieldDefinition.isGenerated()) {
+            if (first) {
+              first = false;
+            } else {
+              sqlBuffer.append(", ");
+            }
+            jdbcFieldDefinition.appendColumnName(sqlBuffer, false);
+            sqlBuffer.append(" = ");
+            jdbcFieldDefinition.addInsertStatementPlaceHolder(sqlBuffer, false);
+          }
+        }
+      }
+      sqlBuffer.append(" where ");
+      appendIdEquals(sqlBuffer, idFields);
+
+      sqlBuffer.append(" ");
+      if (sqlSuffix != null) {
+        sqlBuffer.append(sqlSuffix);
+      }
+      return sqlBuffer.toSqlString();
+
+    }
+  }
+
+  protected void initConnection(final Connection connection) {
   }
 
   @Override
@@ -533,25 +900,37 @@ public abstract class AbstractJdbcRecordStore extends AbstractRecordStore
   }
 
   @Override
-  public void initializeDo() {
-    super.initializeDo();
-    if (this.dataSource != null) {
-      this.transactionManager = new DataSourceTransactionManager(this.dataSource);
-    }
-  }
-
-  @Override
   protected void initializePost() {
-    try (
-      Transaction transaction = newTransaction(TransactionOptions.REQUIRES_NEW_READONLY);
-      JdbcConnection connection = getJdbcConnection()) {
-      // Get a connection to test that the database works
-    }
+    transactionRun(() -> {
+      try (
+        JdbcConnection _ = getJdbcConnection()) {
+        // Get a connection to test that the database works
+      }
+    });
   }
 
   @Override
-  public void insertRecord(final Record record) {
-    write(record, RecordState.NEW);
+  public Record insertRecord(final Record record) {
+    return transactionCall(() -> {
+      try (
+        JdbcConnection connection = getJdbcConnection()) {
+        final JdbcRecordDefinition recordDefinition = getRecordDefinition(record);
+        final String sql = getInsertSql(recordDefinition, false);
+        final PreparedStatement statement = prepareInsertStatement(connection, recordDefinition,
+          recordDefinition.isHasGeneratedFields(), sql);
+
+        int parameterIndex = 1;
+        for (final FieldDefinition fieldDefinition : recordDefinition.getFields()) {
+          final JdbcFieldDefinition jdbcField = (JdbcFieldDefinition)fieldDefinition;
+          if (!jdbcField.isGenerated()) {
+            parameterIndex = jdbcField.setInsertPreparedStatementValue(statement, parameterIndex,
+              record);
+          }
+        }
+        executeInsert(connection, recordDefinition, sql, statement, record);
+        return record;
+      }
+    });
   }
 
   @Override
@@ -628,12 +1007,13 @@ public abstract class AbstractJdbcRecordStore extends AbstractRecordStore
     return this.useUpperCaseNames;
   }
 
-  protected synchronized Map<String, List<String>> loadIdFieldNames(final Connection connection,
+  protected Map<String, List<String>> loadIdFieldNames(final Connection connection,
     final String dbSchemaName) {
-    final String schemaName = "/" + toUpperIfNeeded(dbSchemaName);
-    final Map<String, List<String>> idFieldNames = new HashMap<>();
-    if (Property.hasValue(this.primaryKeySql)) {
-      try {
+    try (
+      var _ = this.lock.lockX()) {
+      final String schemaName = "/" + toUpperIfNeeded(dbSchemaName);
+      final Map<String, List<String>> idFieldNames = new HashMap<>();
+      if (Property.hasValue(this.primaryKeySql)) {
         try (
           final PreparedStatement statement = connection.prepareStatement(this.primaryKeySql);) {
           if (this.primaryKeySql.indexOf('?') != -1) {
@@ -652,75 +1032,127 @@ public abstract class AbstractJdbcRecordStore extends AbstractRecordStore
             }
           }
         }
-      } catch (final Throwable e) {
-        throw new IllegalArgumentException("Unable to primary keys for schema " + dbSchemaName, e);
+      } else {
+        final Map<String, Map<Integer, String>> tableSeqField = new HashMap<>();
+        try (
+          final ResultSet rs = connection.getMetaData()
+            .getPrimaryKeys(null, dbSchemaName, null)) {
+          while (rs.next()) {
+            final String tableName = toUpperIfNeeded(rs.getString("TABLE_NAME"));
+            final String idFieldName = rs.getString("COLUMN_NAME");
+            final int seq = rs.getInt("KEY_SEQ");
+            String key;
+            if (Property.hasValue(dbSchemaName)) {
+              key = schemaName + "/" + tableName;
+            } else {
+              key = "/" + tableName;
+            }
+            tableSeqField.computeIfAbsent(key, _ -> new TreeMap<>())
+              .put(seq, idFieldName);
+          }
+        }
+        tableSeqField.forEach((tableName, fields) -> {
+          idFieldNames.put(tableName, Lists.toArray(fields.values()));
+        });
       }
+      return idFieldNames;
+    } catch (final Throwable e) {
+      throw new IllegalArgumentException("Unable to primary keys for schema " + dbSchemaName, e);
     }
-    return idFieldNames;
   }
 
   protected Map<PathName, JdbcRecordDefinition> loadRecordDefinitionsPermissions(
     final Connection connection, final JdbcRecordStoreSchema schema) {
     final PathName schemaPath = schema.getPathName();
     final String dbSchemaName = schema.getDbName();
-    try (
-      final PreparedStatement statement = connection
-        .prepareStatement(this.schemaTablePermissionsSql)) {
-      if (this.schemaTablePermissionsSql.indexOf('?') != -1) {
-        statement.setString(1, dbSchemaName);
-      }
-      try (
+    final Map<PathName, JdbcRecordDefinition> recordDefinitionMap = new TreeMap<>();
+    try {
+      if (Property.hasValue(this.schemaTablePermissionsSql)) {
+        try (
+          final PreparedStatement statement = connection
+            .prepareStatement(this.schemaTablePermissionsSql)) {
+          if (this.schemaTablePermissionsSql.indexOf('?') != -1) {
+            statement.setString(1, dbSchemaName);
+          }
+          try (
+            final ResultSet resultSet = statement.executeQuery()) {
+            while (resultSet.next()) {
+              final String dbTableName = resultSet.getString("TABLE_NAME");
+              if (!isExcluded(dbSchemaName, dbTableName)) {
+                final String tableName = toUpperIfNeeded(dbTableName);
+                final PathName pathName = schemaPath.newChild(tableName);
 
-        final ResultSet resultSet = statement.executeQuery()) {
-        final Map<PathName, JdbcRecordDefinition> recordDefinitionMap = new TreeMap<>();
-        while (resultSet.next()) {
-          final String dbTableName = resultSet.getString("TABLE_NAME");
-          if (!isExcluded(dbSchemaName, dbTableName)) {
-            final String tableName = toUpperIfNeeded(dbTableName);
-            final PathName pathName = schemaPath.newChild(tableName);
+                JdbcRecordDefinition recordDefinition = recordDefinitionMap.get(pathName);
+                Set<String> tablePermissions;
+                if (recordDefinition == null) {
+                  recordDefinition = newRecordDefinition(schema, pathName, dbTableName);
+                  recordDefinitionMap.put(pathName, recordDefinition);
 
-            JdbcRecordDefinition recordDefinition = recordDefinitionMap.get(pathName);
-            Set<String> tablePermissions;
-            if (recordDefinition == null) {
-              recordDefinition = newRecordDefinition(schema, pathName, dbTableName);
-              recordDefinitionMap.put(pathName, recordDefinition);
+                  tablePermissions = new LinkedHashSet<>();
+                  recordDefinition.setProperty("permissions", tablePermissions);
 
-              tablePermissions = new LinkedHashSet<>();
-              recordDefinition.setProperty("permissions", tablePermissions);
+                  final String description = resultSet.getString("REMARKS");
+                  recordDefinition.setDescription(description);
 
-              final String description = resultSet.getString("REMARKS");
-              recordDefinition.setDescription(description);
-
-              try {
-                final String tableType = resultSet.getString("TABLE_TYPE");
-                recordDefinition.setProperty("tableType", tableType);
-              } catch (final SQLException e) {
+                  try {
+                    final String tableType = resultSet.getString("TABLE_TYPE");
+                    recordDefinition.setProperty("tableType", tableType);
+                  } catch (final SQLException e) {
+                  }
+                } else {
+                  tablePermissions = recordDefinition.getProperty("permissions");
+                }
+                final String privilege = resultSet.getString("PRIVILEGE");
+                if ("ALL".equals(privilege)) {
+                  tablePermissions.add("SELECT");
+                  tablePermissions.add("INSERT");
+                  tablePermissions.add("UPDATE");
+                  tablePermissions.add("DELETE");
+                } else {
+                  tablePermissions.add(privilege);
+                }
               }
-            } else {
-              tablePermissions = recordDefinition.getProperty("permissions");
             }
-            final String privilege = resultSet.getString("PRIVILEGE");
-            if ("ALL".equals(privilege)) {
-              tablePermissions.add("SELECT");
-              tablePermissions.add("INSERT");
-              tablePermissions.add("UPDATE");
-              tablePermissions.add("DELETE");
-            } else {
-              tablePermissions.add(privilege);
-            }
-
           }
         }
-        return recordDefinitionMap;
+      } else {
+        final var catalogueName = schema.getCatalogueName();
+        try (
+          var resultSet = connection.getMetaData()
+            .getTablePrivileges(catalogueName, dbSchemaName, "%")) {
+          while (resultSet.next()) {
+            final String dbTableName = resultSet.getString("TABLE_NAME");
+            if (!isExcluded(dbSchemaName, dbTableName)) {
+              final String tableName = toUpperIfNeeded(dbTableName);
+              final PathName pathName = schemaPath.newChild(tableName);
+
+              JdbcRecordDefinition recordDefinition = recordDefinitionMap.get(pathName);
+              Set<String> tablePermissions;
+              if (recordDefinition == null) {
+                recordDefinition = newRecordDefinition(schema, pathName, dbTableName);
+                recordDefinitionMap.put(pathName, recordDefinition);
+                tablePermissions = new LinkedHashSet<>();
+                recordDefinition.setProperty("permissions", tablePermissions);
+              } else {
+                tablePermissions = recordDefinition.getProperty("permissions");
+              }
+              final String privilege = resultSet.getString("PRIVILEGE");
+              if ("ALL".equals(privilege)) {
+                tablePermissions.add("SELECT");
+                tablePermissions.add("INSERT");
+                tablePermissions.add("UPDATE");
+                tablePermissions.add("DELETE");
+              } else {
+                tablePermissions.add(privilege);
+              }
+            }
+          }
+        }
       }
     } catch (final Throwable e) {
       throw Exceptions.wrap("Unable to get schema and table permissions: " + dbSchemaName, e);
     }
-  }
-
-  @Override
-  public RecordIterator newIterator(final Query query, final Map<String, Object> properties) {
-    return new JdbcQueryIterator(this, query, properties);
+    return recordDefinitionMap;
   }
 
   protected Identifier newPrimaryIdentifier(final JdbcRecordDefinition recordDefinition) {
@@ -735,7 +1167,8 @@ public abstract class AbstractJdbcRecordStore extends AbstractRecordStore
         return null;
       }
     } else {
-      return Identifier.newIdentifier(UUID.randomUUID().toString());
+      return Identifier.newIdentifier(UUID.randomUUID()
+        .toString());
     }
   }
 
@@ -748,12 +1181,6 @@ public abstract class AbstractJdbcRecordStore extends AbstractRecordStore
   protected JdbcRecordDefinition newRecordDefinition(final JdbcRecordStoreSchema schema,
     final PathName pathName, final String dbTableName) {
     return new JdbcRecordDefinition(schema, pathName, dbTableName);
-  }
-
-  protected RecordStoreQueryReader newRecordReader(final Query query) {
-    final RecordStoreQueryReader reader = newRecordReader();
-    reader.addQuery(query);
-    return reader;
   }
 
   @Override
@@ -793,13 +1220,25 @@ public abstract class AbstractJdbcRecordStore extends AbstractRecordStore
   }
 
   @Override
-  public RecordWriter newRecordWriter(final RecordDefinitionProxy recordDefinition) {
+  public JdbcRecordWriter newRecordWriter(final RecordDefinitionProxy recordDefinition) {
     return newRecordWriter(recordDefinition, 0);
   }
 
-  protected JdbcRecordWriter newRecordWriter(final RecordDefinitionProxy recordDefinition,
+  @Override
+  public JdbcRecordWriter newRecordWriter(final RecordDefinitionProxy recordDefinition,
     final int batchSize) {
-    final JdbcRecordWriter writer = new JdbcRecordWriter(this, recordDefinition, batchSize);
+    Transaction.assertInTransaction();
+    final JdbcConnection connection = getJdbcConnection();
+    final DataSource dataSource = getDataSource();
+    if (dataSource != null) {
+      try {
+        connection.setAutoCommit(false);
+      } catch (final SQLException e) {
+        throw new RuntimeException("Unable to create connection", e);
+      }
+    }
+    final JdbcRecordWriter writer = new JdbcRecordWriter(this, recordDefinition, batchSize,
+      connection);
     writer.setSqlPrefix(this.sqlPrefix);
     writer.setSqlSuffix(this.sqlSuffix);
     writer.setLabel(getLabel());
@@ -814,7 +1253,9 @@ public abstract class AbstractJdbcRecordStore extends AbstractRecordStore
   }
 
   /**
-   * Create the field definition for the row identifier column for tables that don't have a primary key.
+   * Create the field definition for the row identifier column for tables that
+   * don't have a primary key.
+   *
    * @return
    */
   protected JdbcFieldDefinition newRowIdFieldDefinition() {
@@ -827,8 +1268,8 @@ public abstract class AbstractJdbcRecordStore extends AbstractRecordStore
   }
 
   @Override
-  public ResultPager<Record> page(final Query query) {
-    return new JdbcQueryResultPager(this, getProperties(), query);
+  public RecordStoreSchema newSchema(final RecordStoreSchema parent, final PathName path) {
+    return new JdbcRecordStoreSchema((JdbcRecordStoreSchema)parent, path, path.getName());
   }
 
   protected void postProcess(final JdbcRecordStoreSchema schema) {
@@ -837,6 +1278,20 @@ public abstract class AbstractJdbcRecordStore extends AbstractRecordStore
   @Override
   public final void postProcess(final RecordStoreSchema schema) {
     postProcess((JdbcRecordStoreSchema)schema);
+  }
+
+  protected PreparedStatement prepareInsertStatement(final JdbcConnection connection,
+    final JdbcRecordDefinition recordDefinition, final boolean returnGeneratedKeys,
+    final String sql) {
+    try {
+      if (returnGeneratedKeys) {
+        return insertStatementPrepareRowId(connection, recordDefinition, sql);
+      } else {
+        return connection.prepareStatement(sql);
+      }
+    } catch (final SQLException e) {
+      throw getException("Prepare Insert SQL", sql, e);
+    }
   }
 
   protected void preProcess(final JdbcRecordStoreSchema schema) {
@@ -856,19 +1311,22 @@ public abstract class AbstractJdbcRecordStore extends AbstractRecordStore
     final JdbcRecordStoreSchema jdbcSchema = (JdbcRecordStoreSchema)schema;
     final JdbcRecordStoreSchema rootSchema = getRootSchema();
     final PathName schemaPath = jdbcSchema.getPathName();
-    try (
-      Transaction transaction = newTransaction(TransactionOptions.REQUIRED).setRollbackOnly()) {
+    return transactionCall(() -> {
       if (jdbcSchema == rootSchema) {
         if (this.usesSchema) {
           final Map<PathName, RecordStoreSchemaElement> schemas = new TreeMap<>();
-          final Set<String> databaseSchemaNames = getDatabaseSchemaNames();
-          for (final String dbSchemaName : databaseSchemaNames) {
+          final var databaseSchemaNames = getDatabaseSchemaNames();
+          for (final var catalogSchema : databaseSchemaNames) {
+            final String dbSchemaName = catalogSchema.schema();
             final PathName childSchemaPath = schemaPath.newChild(toUpperIfNeeded(dbSchemaName));
             RecordStoreSchema childSchema = schema.getSchema(childSchemaPath);
             if (childSchema == null) {
               childSchema = newSchema(rootSchema, dbSchemaName, childSchemaPath);
-            } else if (childSchema.isInitialized()) {
-              childSchema.refresh();
+              childSchema.setCatalogueName(catalogSchema.catalog());
+            } else {
+              if (childSchema.isInitialized()) {
+                childSchema.refresh();
+              }
             }
             schemas.put(childSchemaPath, childSchema);
           }
@@ -879,7 +1337,7 @@ public abstract class AbstractJdbcRecordStore extends AbstractRecordStore
       } else {
         return refreshSchemaElementsDo(jdbcSchema, schemaPath);
       }
-    }
+    });
   }
 
   protected Map<PathName, ? extends RecordStoreSchemaElement> refreshSchemaElementsDo(
@@ -920,11 +1378,13 @@ public abstract class AbstractJdbcRecordStore extends AbstractRecordStore
               if (columnsRs.wasNull()) {
                 scale = -1;
               }
-              final boolean required = !columnsRs.getString("IS_NULLABLE").equals("YES");
+              final boolean required = !columnsRs.getString("IS_NULLABLE")
+                .equals("YES");
               final String description = columnsRs.getString("REMARKS");
               final JdbcFieldDefinition field = addField(recordDefinition, dbColumnName, name,
-                dataType, sqlType, length, scale, required, description);
-              final boolean generated = columnsRs.getString("IS_GENERATEDCOLUMN").equals("YES");
+                sqlType, dataType, length, scale, required, description);
+              final boolean generated = columnsRs.getString("IS_GENERATEDCOLUMN")
+                .equals("YES");
               field.setGenerated(generated);
             }
           }
@@ -965,7 +1425,11 @@ public abstract class AbstractJdbcRecordStore extends AbstractRecordStore
   }
 
   public void setDataSource(final DataSource dataSource) {
-    this.dataSource = dataSource;
+    if (dataSource instanceof final JdbcDataSource jdbcDataSource) {
+      this.dataSource = jdbcDataSource;
+    } else {
+      this.dataSource = new JdbcDataSourceWrapper(dataSource);
+    }
   }
 
   public void setExcludeTablePaths(final Collection<String> excludeTablePaths) {
@@ -984,16 +1448,40 @@ public abstract class AbstractJdbcRecordStore extends AbstractRecordStore
     this.flushBetweenTypes = flushBetweenTypes;
   }
 
+  protected void setGeneratedValues(final RecordDefinition recordDefinition, final ResultSet rs,
+    final Record record) throws SQLException {
+    final RecordState recordState = record.setState(RecordState.INITIALIZING);
+    try {
+      final ResultSetMetaData metaData = rs.getMetaData();
+      final ColumnIndexes columnIndexes = new ColumnIndexes();
+      for (int i = 1; i <= metaData.getColumnCount(); i++) {
+        final String name = metaData.getColumnName(i);
+        final JdbcFieldDefinition field = (JdbcFieldDefinition)recordDefinition.getField(name);
+        final Object value = field.getValueFromResultSet(recordDefinition, i - 1, rs, columnIndexes,
+          false);
+        record.setValue(name, value);
+      }
+    } finally {
+      record.setState(recordState);
+    }
+  }
+
+  int setIdEqualsValues(final PreparedStatement statement, int parameterIndex,
+    final JdbcRecordDefinition recordDefinition, final Record record) throws SQLException {
+    for (final FieldDefinition idField : recordDefinition.getIdFields()) {
+      final Object value = record.getValue(idField);
+      parameterIndex = ((JdbcFieldDefinition)idField).setPreparedStatementValue(statement,
+        parameterIndex++, value);
+    }
+    return parameterIndex;
+  }
+
   public void setLobAsString(final boolean lobAsString) {
     this.lobAsString = lobAsString;
   }
 
   public void setPrimaryKeySql(final String primaryKeySql) {
     this.primaryKeySql = primaryKeySql;
-  }
-
-  public void setPrimaryKeyTableCondition(final String primaryKeyTableCondition) {
-    this.primaryKeyTableCondition = primaryKeyTableCondition;
   }
 
   public void setQuoteNames(final boolean quoteNames) {
@@ -1034,6 +1522,31 @@ public abstract class AbstractJdbcRecordStore extends AbstractRecordStore
       fieldName = name;
     }
     return fieldName;
+  }
+
+  @Override
+  public void updateRecord(final Record record) {
+    final JdbcRecordDefinition recordDefinition = getRecordDefinition(record);
+    final String sql = getUpdateSql(recordDefinition);
+    transactionRun(() -> {
+      try (
+        JdbcConnection connection = getJdbcConnection();
+        final PreparedStatement statement = connection.prepareStatement(sql);) {
+
+        int parameterIndex = 1;
+        for (final FieldDefinition fieldDefinition : recordDefinition.getFields()) {
+          if (!fieldDefinition.isIdField()) {
+            final JdbcFieldDefinition jdbcFieldDefinition = (JdbcFieldDefinition)fieldDefinition;
+            if (!jdbcFieldDefinition.isGenerated()) {
+              parameterIndex = jdbcFieldDefinition.setInsertPreparedStatementValue(statement,
+                parameterIndex, record);
+            }
+          }
+        }
+        parameterIndex = setIdEqualsValues(statement, parameterIndex, recordDefinition, record);
+        executeUpdate(statement);
+      }
+    });
   }
 
 }

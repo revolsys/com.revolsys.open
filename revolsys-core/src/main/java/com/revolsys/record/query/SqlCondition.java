@@ -1,16 +1,16 @@
 package com.revolsys.record.query;
 
-import java.io.IOException;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
+import java.util.function.BiFunction;
 
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.exception.Exceptions;
-
+import com.revolsys.data.type.DataType;
+import com.revolsys.exception.ExceptionWithProperties;
 import com.revolsys.jdbc.field.JdbcFieldDefinition;
 import com.revolsys.jdbc.field.JdbcFieldDefinitions;
 import com.revolsys.record.schema.FieldDefinition;
@@ -25,6 +25,8 @@ public class SqlCondition implements Condition {
 
   private final String sql;
 
+  private BiFunction<ResultSet, Integer, Object> valueFromResultSet;
+
   public SqlCondition(final String sql) {
     this.sql = sql;
   }
@@ -32,6 +34,11 @@ public class SqlCondition implements Condition {
   public SqlCondition(final String sql, final FieldDefinition parameterAttribute,
     final Object parameterValue) {
     this(sql, Arrays.asList(parameterAttribute), Arrays.asList(parameterValue));
+  }
+
+  public SqlCondition(final String sql, final Iterable<Object> parameters) {
+    this.sql = sql;
+    addParameters(parameters);
   }
 
   public SqlCondition(final String sql, final List<FieldDefinition> parameterAttributes,
@@ -56,7 +63,7 @@ public class SqlCondition implements Condition {
     this.parameterAttributes.set(this.parameterAttributes.size() - 1, attribute);
   }
 
-  public void addParameters(final List<Object> parameters) {
+  public void addParameters(final Iterable<Object> parameters) {
     for (final Object parameter : parameters) {
       addParameter(parameter);
     }
@@ -67,17 +74,13 @@ public class SqlCondition implements Condition {
   }
 
   @Override
-  public void appendDefaultSql(final Query query, final RecordStore recordStore,
-    final Appendable buffer) {
-    try {
-      buffer.append(this.sql);
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
-    }
+  public void appendDefaultSql(final QueryStatement statement, final RecordStore recordStore,
+    final SqlAppendable buffer) {
+    buffer.append(this.sql);
   }
 
   @Override
-  public int appendParameters(int index, final PreparedStatement statement) {
+  public int appendParameters(int index, Map<String, Object> parameters, final PreparedStatement statement) {
     for (int i = 0; i < this.parameterValues.size(); i++) {
       final Object value = this.parameterValues.get(i);
       JdbcFieldDefinition jdbcAttribute = null;
@@ -95,7 +98,7 @@ public class SqlCondition implements Condition {
       try {
         index = jdbcAttribute.setPreparedStatementValue(statement, index, value);
       } catch (final SQLException e) {
-        throw new RuntimeException("Unable to set value: " + value, e);
+        throw new ExceptionWithProperties("Unable to set value", e).property("value", value);
       }
     }
     return index;
@@ -134,9 +137,20 @@ public class SqlCondition implements Condition {
 
   @Override
   public Object getValueFromResultSet(final RecordDefinition recordDefinition,
-    final ResultSet resultSet, final ColumnIndexes indexes, final boolean internStrings)
+    int fieldIndex, final ResultSet resultSet, final ColumnIndexes indexes, final boolean internStrings)
     throws SQLException {
-    return resultSet.getString(indexes.incrementAndGet());
+    final int index = indexes.incrementAndGet();
+    if (this.valueFromResultSet == null) {
+      return resultSet.getString(index);
+    } else {
+      return this.valueFromResultSet.apply(resultSet, index);
+    }
+  }
+
+  public SqlCondition setValueFromResultSet(
+    final BiFunction<ResultSet, Integer, Object> valueFromResultSet) {
+    this.valueFromResultSet = valueFromResultSet;
+    return this;
   }
 
   @Override

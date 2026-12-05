@@ -11,10 +11,9 @@ import java.util.function.Predicate;
 
 import javax.swing.Icon;
 
-import org.jeometry.common.logging.Logs;
-
+import com.revolsys.collection.json.JsonObject;
 import com.revolsys.collection.list.Lists;
-import com.revolsys.record.io.format.json.JsonObject;
+import com.revolsys.logging.Logs;
 import com.revolsys.swing.map.layer.Layer;
 import com.revolsys.swing.map.layer.MultipleLayerRenderer;
 import com.revolsys.swing.map.layer.record.AbstractRecordLayer;
@@ -63,9 +62,7 @@ public abstract class AbstractMultipleRecordLayerRenderer extends AbstractRecord
     final Class<?> rendererClass, final Consumer<AbstractMultipleRecordLayerRenderer> consumer) {
     final String iconName = ("style_" + type + "_go").toLowerCase();
     final Predicate<AbstractMultipleRecordLayerRenderer> enabledFilter = (
-      final AbstractMultipleRecordLayerRenderer renderer) -> {
-      return renderer.getClass() != rendererClass;
-    };
+      final AbstractMultipleRecordLayerRenderer renderer) -> (renderer.getClass() != rendererClass);
     final String name = "Convert to " + type + " Style";
     menu.addMenuItem("convert", -1, name, iconName, enabledFilter, consumer, false);
   }

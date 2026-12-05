@@ -1,6 +1,5 @@
 package com.revolsys.geopackage;
 
-import java.io.IOException;
 import java.io.PrintWriter;
 import java.nio.ByteBuffer;
 import java.nio.file.Path;
@@ -20,23 +19,21 @@ import java.util.TreeMap;
 
 import jakarta.annotation.PostConstruct;
 
-import org.jeometry.common.data.identifier.Identifier;
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.data.type.DataTypes;
-import org.jeometry.common.exception.Exceptions;
-import org.jeometry.common.io.PathName;
-import org.jeometry.common.logging.Logs;
-import org.jeometry.coordinatesystem.model.CoordinateSystem;
 import org.sqlite.BusyHandler;
 import org.sqlite.SQLiteConnection;
 
 import com.revolsys.collection.map.MapEx;
+import com.revolsys.data.identifier.Identifier;
+import com.revolsys.data.type.DataType;
+import com.revolsys.data.type.DataTypes;
+import com.revolsys.geometry.coordinatesystem.model.CoordinateSystem;
 import com.revolsys.geometry.model.BoundingBox;
 import com.revolsys.geometry.model.GeometryFactory;
 import com.revolsys.geopackage.field.GeoPackageGeometryFieldAdder;
 import com.revolsys.geopackage.field.GeoPackageJdbcFieldAdder;
 import com.revolsys.geopackage.function.GeoPackageEnvelopeValueFunction;
 import com.revolsys.geopackage.function.GeoPackageIsEmptyFunction;
+import com.revolsys.io.PathName;
 import com.revolsys.io.StringWriter;
 import com.revolsys.io.file.Paths;
 import com.revolsys.jdbc.JdbcConnection;
@@ -45,11 +42,13 @@ import com.revolsys.jdbc.field.JdbcFieldDefinition;
 import com.revolsys.jdbc.io.AbstractJdbcRecordStore;
 import com.revolsys.jdbc.io.JdbcRecordDefinition;
 import com.revolsys.jdbc.io.JdbcRecordStoreSchema;
-import com.revolsys.record.io.RecordWriter;
+import com.revolsys.jdbc.io.JdbcRecordWriter;
+import com.revolsys.logging.Logs;
 import com.revolsys.record.query.CollectionValue;
 import com.revolsys.record.query.ColumnReference;
-import com.revolsys.record.query.Query;
+import com.revolsys.record.query.QueryStatement;
 import com.revolsys.record.query.QueryValue;
+import com.revolsys.record.query.SqlAppendable;
 import com.revolsys.record.query.Value;
 import com.revolsys.record.query.functions.EnvelopeIntersects;
 import com.revolsys.record.schema.FieldDefinition;
@@ -63,7 +62,9 @@ import com.revolsys.spring.resource.UrlResource;
 
 public class GeoPackageRecordStore extends AbstractJdbcRecordStore {
 
-  private static final int APPLICATION_ID = ByteBuffer.wrap("GPKG".getBytes()).asIntBuffer().get();
+  private static final int APPLICATION_ID = ByteBuffer.wrap("GPKG".getBytes())
+    .asIntBuffer()
+    .get();
 
   private Path file;
 
@@ -90,62 +91,46 @@ public class GeoPackageRecordStore extends AbstractJdbcRecordStore {
     addSqlQueryAppender(EnvelopeIntersects.class, this::appendEvelopeIntersects);
   }
 
-  private void addFunctions(final JdbcConnection connection) {
-    try {
-      final SQLiteConnection dbConnection = connection.unwrap(SQLiteConnection.class);
-      BusyHandler.setHandler(dbConnection, this.busyHandler);
-      GeoPackageIsEmptyFunction.add(dbConnection);
-      GeoPackageEnvelopeValueFunction.add(dbConnection);
-    } catch (final SQLException e) {
-      Logs.error(this, e);
-      // throw connection.getException("Add functions", "", e);
-    }
-  }
-
-  private void appendEvelopeIntersects(final Query query, final Appendable sql,
+  private void appendEvelopeIntersects(final QueryStatement statement, final SqlAppendable sql,
     final QueryValue queryValue) {
-    try {
-      final EnvelopeIntersects envelopeIntersects = (EnvelopeIntersects)queryValue;
-      final JdbcRecordDefinition recordDefinition = (JdbcRecordDefinition)query
-        .getRecordDefinition();
-      final QueryValue boundingBox1Value = envelopeIntersects.getBoundingBox1Value();
-      final QueryValue boundingBox2Value = envelopeIntersects.getBoundingBox2Value();
-      if (boundingBox1Value instanceof ColumnReference && boundingBox2Value instanceof Value) {
-        final ColumnReference column = (ColumnReference)boundingBox1Value;
-        final Value value = (Value)boundingBox2Value;
-        final Object bboxValue = value.getQueryValue();
+    final EnvelopeIntersects envelopeIntersects = (EnvelopeIntersects)queryValue;
+    final JdbcRecordDefinition recordDefinition = (JdbcRecordDefinition)statement
+      .getRecordDefinition();
+    final QueryValue boundingBox1Value = envelopeIntersects.getBoundingBox1Value();
+    final QueryValue boundingBox2Value = envelopeIntersects.getBoundingBox2Value();
+    if (boundingBox1Value instanceof ColumnReference && boundingBox2Value instanceof Value) {
+      final ColumnReference column = (ColumnReference)boundingBox1Value;
+      final Value value = (Value)boundingBox2Value;
+      final Object bboxValue = value.getQueryValue();
 
-        final String fieldName = column.getName();
-        if (recordDefinition.isGeometryField(fieldName) && bboxValue instanceof BoundingBox) {
-          final BoundingBox boundingBox = (BoundingBox)bboxValue;
-          final String idFieldName = recordDefinition.getIdFieldName();
-          sql.append(idFieldName);
-          sql.append(" in (select id from rtree_" + recordDefinition.getDbTableName() + "_"
-            + fieldName.toLowerCase()
-            + " where minx >= ? and maxx <= ? and miny >= ? and maxy <= ?)");
-          final double minX = boundingBox.getMinX();
-          final double maxX = boundingBox.getMaxX();
-          final double minY = boundingBox.getMinY();
-          final double maxY = boundingBox.getMaxY();
-          envelopeIntersects.setRight(new CollectionValue(Arrays.asList(minX, maxX, minY, maxY)));
-          return;
-        }
+      final String fieldName = column.getName();
+      if (recordDefinition.isGeometryField(fieldName) && bboxValue instanceof BoundingBox) {
+        final BoundingBox boundingBox = (BoundingBox)bboxValue;
+        final String idFieldName = recordDefinition.getIdFieldName();
+        sql.append(idFieldName);
+        sql.append(" in (select id from rtree_" + recordDefinition.getDbTableName() + "_"
+          + fieldName.toLowerCase()
+          + " where minx >= ? and maxx <= ? and miny >= ? and maxy <= ?)");
+        final double minX = boundingBox.getMinX();
+        final double maxX = boundingBox.getMaxX();
+        final double minY = boundingBox.getMinY();
+        final double maxY = boundingBox.getMaxY();
+        envelopeIntersects.setRight(new CollectionValue(Arrays.asList(minX, maxX, minY, maxY)));
+        return;
       }
-      sql.append("1 == 2");
-      // if (boundingBox1Value == null) {
-      // sql.append("NULL");
-      // } else {
-      // boundingBox1Value.appendSql(query, this, sql);
-      // }
-      // sql.append(" && ");
-      // if (boundingBox2Value == null) {
-      // sql.append("NULL");
-      // } else {
-      // boundingBox2Value.appendSql(query, this, sql);
-      // }
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
     }
+    sql.append("1 == 2");
+    // if (boundingBox1Value == null) {
+    // sql.append("NULL");
+    // } else {
+    // boundingBox1Value.appendSql(query, this, sql);
+    // }
+    // sql.append(" && ");
+    // if (boundingBox2Value == null) {
+    // sql.append("NULL");
+    // } else {
+    // boundingBox2Value.appendSql(query, this, sql);
+    // }
   }
 
   private String createIdFieldName(final RecordDefinition recordDefinition) {
@@ -165,7 +150,8 @@ public class GeoPackageRecordStore extends AbstractJdbcRecordStore {
 
   @Override
   protected RecordDefinition createRecordDefinitionDo(final RecordDefinition oldRecordDefinition) {
-    final String tableName = oldRecordDefinition.getPathName().getName();
+    final String tableName = oldRecordDefinition.getPathName()
+      .getName();
 
     final RecordDefinitionBuilder newRdBuilder = new RecordDefinitionBuilder(tableName)
       .setGeometryFactory(oldRecordDefinition.getGeometryFactory());
@@ -180,7 +166,8 @@ public class GeoPackageRecordStore extends AbstractJdbcRecordStore {
     }
     newRdBuilder.setIdFieldName(idFieldName);
     for (final FieldDefinition field : oldRecordDefinition.getFields()) {
-      if (!field.getName().equals(idFieldName)) {
+      if (!field.getName()
+        .equals(idFieldName)) {
         final FieldDefinition newField = field.clone();
         newRdBuilder.addField(newField);
       }
@@ -204,7 +191,7 @@ public class GeoPackageRecordStore extends AbstractJdbcRecordStore {
         final int coordinateSystemId = coordinateSystem.getCoordinateSystemId();
         final String sridSql = "SELECT srs_id from gpkg_spatial_ref_sys where srs_id = ?";
         try (
-          JdbcConnection connection = super.getJdbcConnection(true)) {
+          JdbcConnection connection = super.getJdbcConnection()) {
           try (
             final PreparedStatement statement = connection.prepareStatement(sridSql)) {
             statement.setInt(1, coordinateSystemId);
@@ -231,9 +218,9 @@ public class GeoPackageRecordStore extends AbstractJdbcRecordStore {
                 }
               }
             }
-          } catch (final SQLException e) {
-            throw connection.getException("selectInt", sridSql, e);
           }
+        } catch (final SQLException e) {
+          throw getException("selectInt", sridSql, e);
         }
       }
       final String gpkgGeometryColumns = ddlWriter.insertGpkgGeometryColumns(field);
@@ -275,34 +262,36 @@ public class GeoPackageRecordStore extends AbstractJdbcRecordStore {
 
   private void executeSql(final String task, final String sql) {
     try (
-      JdbcConnection connection = getJdbcConnection(true)) {
-      if (sql.trim().length() > 0) {
+      JdbcConnection connection = getJdbcConnection()) {
+      if (sql.strip()
+        .length() > 0) {
         try (
           Statement statement = connection.createStatement()) {
           statement.execute(sql);
-        } catch (final SQLException e) {
-          throw connection.getException(task, sql, e);
         }
       }
+    } catch (final SQLException e) {
+      throw getException(task, sql, e);
     }
   }
 
   private void executeSqlNoFunctions(final String task, final String sql) {
     try (
-      JdbcConnection connection = super.getJdbcConnection(true)) {
-      if (sql.trim().length() > 0) {
+      JdbcConnection connection = super.getJdbcConnection()) {
+      if (sql.strip()
+        .length() > 0) {
         try (
           Statement statement = connection.createStatement()) {
           statement.execute(sql);
-        } catch (final SQLException e) {
-          throw connection.getException(task, sql, e);
         }
       }
+    } catch (final SQLException e) {
+      throw getException(task, sql, e);
     }
   }
 
   @Override
-  protected Set<String> getDatabaseSchemaNames() {
+  protected Set<CatalogueSchema> getDatabaseSchemaNames() {
     return Collections.emptySet();
   }
 
@@ -335,20 +324,6 @@ public class GeoPackageRecordStore extends AbstractJdbcRecordStore {
       }
     }
     return GeometryFactory.DEFAULT_2D;
-  }
-
-  @Override
-  public JdbcConnection getJdbcConnection() {
-    final JdbcConnection connection = super.getJdbcConnection();
-    addFunctions(connection);
-    return connection;
-  }
-
-  @Override
-  public JdbcConnection getJdbcConnection(final boolean autoCommit) {
-    final JdbcConnection connection = super.getJdbcConnection(autoCommit);
-    addFunctions(connection);
-    return connection;
   }
 
   @Override
@@ -386,6 +361,20 @@ public class GeoPackageRecordStore extends AbstractJdbcRecordStore {
       .getResource("classpath:/com/revolsys/geopackage/" + fileName)
       .contentsAsString();
     return sqlStatements.split("-- END --");
+  }
+
+  @Override
+  protected void initConnection(final Connection connection) {
+    super.initConnection(connection);
+    try {
+      final SQLiteConnection dbConnection = connection.unwrap(SQLiteConnection.class);
+      BusyHandler.setHandler(dbConnection, this.busyHandler);
+      GeoPackageIsEmptyFunction.add(dbConnection);
+      GeoPackageEnvelopeValueFunction.add(dbConnection);
+    } catch (final SQLException e) {
+      Logs.error(this, e);
+      // throw connection.getException("Add functions", "", e);
+    }
   }
 
   @Override
@@ -467,7 +456,7 @@ public class GeoPackageRecordStore extends AbstractJdbcRecordStore {
   }
 
   @Override
-  public RecordWriter newRecordWriter(final RecordDefinitionProxy recordDefinition) {
+  public JdbcRecordWriter newRecordWriter(final RecordDefinitionProxy recordDefinition) {
     final RecordDefinition rd = getRecordDefinition(recordDefinition);
     return super.newRecordWriter(rd);
   }
@@ -525,14 +514,16 @@ public class GeoPackageRecordStore extends AbstractJdbcRecordStore {
                   length = Integer.parseInt(dataType.substring(5, dataType.length() - 1));
                   dataType = "TEXT";
                 }
-                final boolean required = columnsRs.getString("notnull").equals("1");
-                final boolean primaryKey = columnsRs.getString("pk").equals("1");
+                final boolean required = columnsRs.getString("notnull")
+                  .equals("1");
+                final boolean primaryKey = columnsRs.getString("pk")
+                  .equals("1");
                 if (primaryKey) {
                   idFieldNames.add(fieldName);
                 }
                 final Object defaultValue = columnsRs.getString("dflt_value");
                 final FieldDefinition field = addField(recordDefinition, dbColumnName, fieldName,
-                  dataType, sqlType, length, scale, required, null);
+                  sqlType, dataType, length, scale, required, null);
                 field.setDefaultValue(defaultValue);
               }
             }
@@ -550,7 +541,7 @@ public class GeoPackageRecordStore extends AbstractJdbcRecordStore {
 
   public MapEx selectMapNoFunctions(final String sql, final Object... parameters) {
     try (
-      JdbcConnection connection = super.getJdbcConnection(true)) {
+      JdbcConnection connection = super.getJdbcConnection()) {
       try (
         final PreparedStatement statement = connection.prepareStatement(sql)) {
         JdbcUtils.setParameters(statement, parameters);
@@ -564,9 +555,9 @@ public class GeoPackageRecordStore extends AbstractJdbcRecordStore {
               "Value not found for " + sql + " " + Arrays.asList(parameters));
           }
         }
-      } catch (final SQLException e) {
-        throw connection.getException(null, sql, e);
       }
+    } catch (final SQLException e) {
+      throw getException(null, sql, e);
     }
   }
 

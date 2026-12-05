@@ -66,14 +66,15 @@ public enum MethodKind {
   public static MethodKind get(final String method) {
     for (final MethodKind op : MethodKind.values()) {
 
-      if (op.toString().equals(method)) {
+      if (op.toString()
+        .equals(method)) {
         return op;
       }
     }
     return null;
   }
 
-  private String syntax;
+  private final String syntax;
 
   /**
    * Constructor for enumeration value

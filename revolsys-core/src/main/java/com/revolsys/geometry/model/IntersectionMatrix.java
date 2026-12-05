@@ -98,22 +98,16 @@ public class IntersectionMatrix implements Cloneable {
   public static boolean matches(final Dimension actualDimensionValue,
     final char requiredDimensionSymbol) {
     final Dimension requiredDimension = Dimension.toDimensionValue(requiredDimensionSymbol);
-    if (requiredDimension == Dimension.DONTCARE) {
+    if (requiredDimension == Dimension.DONTCARE
+      || requiredDimension == Dimension.TRUE && actualDimensionValue.isTrue()) {
       return true;
     }
-    if (requiredDimension == Dimension.TRUE && actualDimensionValue.isTrue()) {
+    if (requiredDimension == Dimension.FALSE && actualDimensionValue == Dimension.FALSE
+      || requiredDimension == Dimension.P && actualDimensionValue == Dimension.P) {
       return true;
     }
-    if (requiredDimension == Dimension.FALSE && actualDimensionValue == Dimension.FALSE) {
-      return true;
-    }
-    if (requiredDimension == Dimension.P && actualDimensionValue == Dimension.P) {
-      return true;
-    }
-    if (requiredDimension == Dimension.L && actualDimensionValue == Dimension.L) {
-      return true;
-    }
-    if (requiredDimension == Dimension.A && actualDimensionValue == Dimension.A) {
+    if (requiredDimension == Dimension.L && actualDimensionValue == Dimension.L
+      || requiredDimension == Dimension.A && actualDimensionValue == Dimension.A) {
       return true;
     }
     return false;
@@ -167,7 +161,10 @@ public class IntersectionMatrix implements Cloneable {
    *@param  other  an <code>IntersectionMatrix</code> to copy
    */
   public IntersectionMatrix(final IntersectionMatrix other) {
-    this(other.dimension1, other.dimension2);
+    this.matrix = new Dimension[3][3];
+    setAll(Dimension.FALSE);
+    this.dimension1 = other.dimension1;
+    this.dimension2 = other.dimension2;
     this.matrix[INTERIOR][INTERIOR] = other.matrix[INTERIOR][INTERIOR];
     this.matrix[INTERIOR][BOUNDARY] = other.matrix[INTERIOR][BOUNDARY];
     this.matrix[INTERIOR][EXTERIOR] = other.matrix[INTERIOR][EXTERIOR];

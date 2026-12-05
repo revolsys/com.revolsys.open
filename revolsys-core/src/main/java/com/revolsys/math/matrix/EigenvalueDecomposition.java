@@ -1,6 +1,6 @@
 package com.revolsys.math.matrix;
 
-import org.jeometry.common.number.Doubles;
+import com.revolsys.number.Doubles;
 
 /** Eigenvalues and eigenvectors of a real matrix.
 <P>
@@ -379,11 +379,9 @@ public class EigenvalueDecomposition implements java.io.Serializable {
           p = p / s;
           q = q / s;
           r = r / s;
-          if (m == l) {
-            break;
-          }
-          if (Math.abs(this.H[m][m - 1]) * (Math.abs(q) + Math.abs(r)) < eps * (Math.abs(p)
-            * (Math.abs(this.H[m - 1][m - 1]) + Math.abs(z) + Math.abs(this.H[m + 1][m + 1])))) {
+          if (m == l
+            || Math.abs(this.H[m][m - 1]) * (Math.abs(q) + Math.abs(r)) < eps * (Math.abs(p)
+              * (Math.abs(this.H[m - 1][m - 1]) + Math.abs(z) + Math.abs(this.H[m + 1][m + 1])))) {
             break;
           }
           m--;

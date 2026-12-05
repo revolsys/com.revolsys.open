@@ -1,8 +1,14 @@
 package com.revolsys.net.oauth;
 
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.Condition;
+
+import com.revolsys.collection.json.JsonObject;
+import com.revolsys.collection.json.JsonParser;
+import com.revolsys.exception.Exceptions;
 import com.revolsys.net.http.ApacheHttpException;
-import com.revolsys.record.io.format.json.JsonObject;
-import com.revolsys.record.io.format.json.JsonParser;
+import com.revolsys.net.http.exception.AuthenticationException;
+import com.revolsys.parallel.ReentrantLockEx;
 
 public class DeviceCodeResponse {
 
@@ -21,6 +27,10 @@ public class DeviceCodeResponse {
   private final String verificationUri;
 
   private final String scope;
+
+  private final ReentrantLockEx lock = new ReentrantLockEx();
+
+  private final Condition lockCondition = this.lock.newCondition();
 
   public DeviceCodeResponse(final OpenIdConnectClient client, final JsonObject response,
     final String scope) {
@@ -52,15 +62,21 @@ public class DeviceCodeResponse {
 
   public OpenIdBearerToken getToken() {
     while (true) {
-      synchronized (this) {
+      try (
+        var l = this.lock.lockX()) {
         try {
-          this.wait(this.interval * 1000);
+          this.lockCondition.await(this.interval, TimeUnit.SECONDS);
         } catch (final InterruptedException e) {
-          return null;
+          throw Exceptions.toRuntimeException(e);
         }
       }
       try {
         return this.client.tokenDeviceCode(this.deviceCode, this.scope);
+      } catch (final AuthenticationException e) {
+        if (e.getMessage()
+          .startsWith("AADSTS70016")) {
+          // wait and try again
+        }
       } catch (final ApacheHttpException e) {
         final String errorText = e.getContent();
         try {

@@ -32,8 +32,7 @@
  */
 package com.revolsys.geometry.geomgraph;
 
-import org.jeometry.common.exception.Exceptions;
-
+import com.revolsys.exception.Exceptions;
 import com.revolsys.geometry.algorithm.LineIntersector;
 import com.revolsys.geometry.geomgraph.index.MonotoneChainEdge;
 import com.revolsys.geometry.model.DelegatingLineString;
@@ -132,7 +131,7 @@ public class Edge extends GraphComponent implements DelegatingLineString {
     try {
       return (Edge)super.clone();
     } catch (final CloneNotSupportedException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 

@@ -119,10 +119,7 @@ public class WKBHexFileReader {
   }
 
   private boolean isAtLimit(final List geoms) {
-    if (this.limit < 0) {
-      return false;
-    }
-    if (geoms.size() < this.limit) {
+    if (this.limit < 0 || geoms.size() < this.limit) {
       return false;
     }
     return true;
@@ -159,7 +156,7 @@ public class WKBHexFileReader {
   private List read(final BufferedReader bufferedReader) throws IOException, ParseException {
     final List geoms = new ArrayList();
     while (!isAtEndOfFile(bufferedReader) && !isAtLimit(geoms)) {
-      final String line = bufferedReader.readLine().trim();
+      final String line = bufferedReader.readLine().strip();
       if (line.length() == 0) {
         continue;
       }

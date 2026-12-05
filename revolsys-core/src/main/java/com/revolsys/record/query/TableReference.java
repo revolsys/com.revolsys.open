@@ -1,16 +1,15 @@
 package com.revolsys.record.query;
 
-import java.io.IOException;
 import java.util.List;
 
-import org.jeometry.common.exception.Exceptions;
-import org.jeometry.common.io.PathName;
-
+import com.revolsys.collection.list.ListEx;
+import com.revolsys.io.PathName;
 import com.revolsys.record.schema.FieldDefinition;
 import com.revolsys.record.schema.RecordDefinition;
 import com.revolsys.record.schema.RecordDefinitionProxy;
+import com.revolsys.record.schema.RecordStore;
 
-public interface TableReference extends From {
+public interface TableReference extends From, TableReferenceProxy {
   static TableReference getTableReference(final RecordDefinitionProxy recordDefinition) {
     if (recordDefinition == null) {
       return null;
@@ -19,51 +18,49 @@ public interface TableReference extends From {
     }
   }
 
-  default void appendColumnPrefix(final Appendable string) {
-    final String alias = getTableAlias();
-    if (alias != null) {
-      try {
-        string.append(alias);
-        string.append('.');
-      } catch (final IOException e) {
-        Exceptions.throwUncheckedException(e);
-      }
-    }
-  }
-
   @Override
-  default void appendFrom(final Appendable sql) {
+  default void appendFrom(final QueryStatement statement, final RecordStore recordStore,
+    final SqlAppendable sql) {
     final String tableName = getQualifiedTableName();
-    try {
-      sql.append(tableName);
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+    sql.append(tableName);
+  }
+
+  @Override
+  default void appendFromWithAlias(final QueryStatement statement, final RecordStore recordStore,
+    final SqlAppendable sql) {
+    final String tableAlias = getTableAlias();
+    appendFromWithAlias(statement, recordStore, sql, tableAlias);
+  }
+
+  default void appendFromWithAlias(final QueryStatement statement, final RecordStore recordStore,
+    final SqlAppendable sql, final String tableAlias) {
+    appendFrom(statement, recordStore, sql);
+    if (tableAlias != null) {
+      sql.append(" \"");
+      sql.append(tableAlias);
+      sql.append('"');
     }
   }
 
   @Override
-  default void appendFromWithAlias(final Appendable sql) {
+  default void appendFromWithAsAlias(final QueryStatement statement, final RecordStore recordStore,
+    final SqlAppendable sql) {
     final String tableAlias = getTableAlias();
-    appendFromWithAlias(sql, tableAlias);
-  }
-
-  default void appendFromWithAlias(final Appendable sql, final String tableAlias) {
-    try {
-      appendFrom(sql);
-      if (tableAlias != null) {
-        sql.append(" ");
-        sql.append(tableAlias);
-      }
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+    appendFrom(statement, recordStore, sql);
+    if (tableAlias != null) {
+      sql.append(" AS \"");
+      sql.append(tableAlias);
+      sql.append('"');
     }
   }
 
-  void appendQueryValue(final Query query, final StringBuilder sql, final QueryValue queryValue);
+  void appendQueryValue(final QueryStatement statement, final SqlAppendable sql,
+    final QueryValue queryValue);
 
-  void appendSelect(final Query query, final Appendable string, final QueryValue queryValue);
+  void appendSelect(final QueryStatement statement, final SqlAppendable string,
+    final QueryValue queryValue);
 
-  void appendSelectAll(Query query, final Appendable string);
+  void appendSelectAll(QueryStatement statement, final SqlAppendable string);
 
   default QueryValue count(final String fieldName) {
     final ColumnReference field = getColumn(fieldName);
@@ -75,50 +72,53 @@ public interface TableReference extends From {
     QueryValue right;
     if (value == null) {
       return new IsNull(field);
-    } else if (value instanceof ColumnReference) {
-      right = (ColumnReference)value;
-    } else if (value instanceof QueryValue) {
-      right = (QueryValue)value;
+    } else if (value instanceof final QueryValue queryValue) {
+      right = queryValue;
     } else {
       right = new Value(field, value);
     }
     return new Equal(field, right);
   }
 
-  default Condition equal(final String fieldName, final TableReference toTable) {
+  default Condition equal(final String fieldName, final TableReferenceProxy toTable) {
     return equal(fieldName, toTable, fieldName);
   }
 
-  default Condition equal(final String fromFieldName, final TableReference toTable,
+  default Condition equal(final String fromFieldName, final TableReferenceProxy toTable,
     final String toFieldName) {
     final ColumnReference toColumn = toTable.getColumn(toFieldName);
     return equal(fromFieldName, toColumn);
   }
 
+  @Override
   ColumnReference getColumn(final CharSequence name);
 
-  List<FieldDefinition> getFields();
+  ListEx<FieldDefinition> getFields();
 
   String getQualifiedTableName();
 
   RecordDefinition getRecordDefinition();
 
+  @Override
   String getTableAlias();
 
   PathName getTablePath();
+
+  @Override
+  default TableReference getTableReference() {
+    return this;
+  }
 
   boolean hasColumn(CharSequence name);
 
   default ILike iLike(final String fieldName, final Object value) {
     final ColumnReference field = getColumn(fieldName);
-    final Value valueCondition = Value.newValue(value);
-    return new ILike(field, valueCondition);
+    return Q.iLike(field, value);
   }
 
   default Condition in(final String fieldName, final List<?> list) {
     final ColumnReference field = getColumn(fieldName);
-    final CollectionValue right = new CollectionValue(field, list);
-    return new In(field, right);
+    return In.create(field, list);
   }
 
   default IsNotNull isNotNull(final CharSequence fieldName) {

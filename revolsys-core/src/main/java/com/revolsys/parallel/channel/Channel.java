@@ -1,22 +1,40 @@
 package com.revolsys.parallel.channel;
 
 import java.util.Iterator;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.Condition;
+import java.util.function.Consumer;
 
-import com.revolsys.parallel.ThreadInterruptedException;
+import com.revolsys.exception.Exceptions;
+import com.revolsys.exception.WrappedInterruptedException;
+import com.revolsys.parallel.ReentrantLockEx;
+import com.revolsys.parallel.channel.store.IterableStore;
 import com.revolsys.parallel.channel.store.ZeroBuffer;
+import com.revolsys.util.BaseCloseable;
+import com.revolsys.util.ExitLoopException;
 
-public class Channel<T> implements SelectableChannelInput<T>, ChannelOutput<T> {
+public class Channel<T> implements SelectableChannelInput<T>, ChannelOutput<T>, Iterable<T> {
+  public static <V> Channel<V> fromIterable(final Iterable<V> data) {
+    final var store = new IterableStore<>(data);
+    final var channel = new Channel<>(store);
+    channel.writeClosed = true;
+    return channel;
+  }
+
   /** The Alternative class which will control the selection */
   protected MultiInputSelector alt;
 
   /** Flag indicating if the channel has been closed. */
-  private boolean closed = false;
+  private final AtomicBoolean closed = new AtomicBoolean();
 
   /** The ChannelValueStore used to store the data for the Channel */
   protected ChannelValueStore<T> data;
 
   /** The monitor reads must synchronize on */
-  protected Object monitor = new Object();
+  protected ReentrantLockEx lock = new ReentrantLockEx();
+
+  private final Condition lockCondition = this.lock.newCondition();
 
   /** The name of the channel. */
   private String name;
@@ -28,19 +46,19 @@ public class Channel<T> implements SelectableChannelInput<T>, ChannelOutput<T> {
   private int numWriters = 0;
 
   /** The monitor reads must synchronize on */
-  protected Object readMonitor = new Object();
+  private final ReentrantLockEx readLock = new ReentrantLockEx();
 
   /** Flag indicating if the channel is closed for writing. */
   private boolean writeClosed;
 
   /** The monitor writes must synchronize on */
-  protected Object writeMonitor = new Object();
+  private final ReentrantLockEx writeLock = new ReentrantLockEx();
 
   /**
    * Constructs a new Channel<T> with a ZeroBuffer ChannelValueStore.
    */
   public Channel() {
-    this(new ZeroBuffer<T>());
+    this(new ZeroBuffer<>());
   }
 
   /**
@@ -63,7 +81,7 @@ public class Channel<T> implements SelectableChannelInput<T>, ChannelOutput<T> {
   }
 
   public void close() {
-    this.closed = true;
+    this.closed.compareAndSet(false, true);
   }
 
   @Override
@@ -74,12 +92,28 @@ public class Channel<T> implements SelectableChannelInput<T>, ChannelOutput<T> {
 
   @Override
   public boolean enable(final MultiInputSelector alt) {
-    synchronized (this.monitor) {
+    try (
+      var l = this.lock.lockX()) {
       if (this.data.getState() == ChannelValueStore.EMPTY) {
         this.alt = alt;
         return false;
       } else {
         return true;
+      }
+    }
+  }
+
+  @Override
+  public void forEach(final Consumer<? super T> action) {
+    try {
+      while (!isClosed()) {
+        final var value = read();
+        action.accept(value);
+      }
+    } catch (final ExitLoopException | ClosedException e) {
+    } catch (final RuntimeException e) {
+      if (!Exceptions.isInterruptException(e)) {
+        throw e;
       }
     }
   }
@@ -90,7 +124,7 @@ public class Channel<T> implements SelectableChannelInput<T>, ChannelOutput<T> {
 
   @Override
   public boolean isClosed() {
-    if (!this.closed) {
+    if (!this.closed.get()) {
       if (this.writeClosed) {
         if (this.data.getState() == ChannelValueStore.EMPTY) {
           close();
@@ -98,7 +132,11 @@ public class Channel<T> implements SelectableChannelInput<T>, ChannelOutput<T> {
       }
     }
 
-    return this.closed;
+    return this.closed.get();
+  }
+
+  public boolean isOpen() {
+    return !isClosed();
   }
 
   @Override
@@ -129,32 +167,38 @@ public class Channel<T> implements SelectableChannelInput<T>, ChannelOutput<T> {
    */
   @Override
   public T read(final long timeout) {
-    synchronized (this.readMonitor) {
-      synchronized (this.monitor) {
+    try (
+      var rl = this.readLock.lockX()) {
+      try (
+        var l = this.lock.lockX()) {
         if (isClosed()) {
           throw new ClosedException();
         }
         if (this.data.getState() == ChannelValueStore.EMPTY) {
           try {
             try {
-              this.monitor.wait(timeout);
+              if (timeout == 0) {
+                this.lockCondition.await();
+              } else {
+                this.lockCondition.await(timeout, TimeUnit.MILLISECONDS);
+              }
             } catch (final InterruptedException e) {
-              throw new ThreadInterruptedException(e);
+              throw Exceptions.toRuntimeException(e);
             }
             if (isClosed()) {
               throw new ClosedException();
             }
-          } catch (final ThreadInterruptedException e) {
+          } catch (final WrappedInterruptedException e) {
             close();
-            this.monitor.notifyAll();
-            throw new ClosedException();
+            this.lockCondition.signalAll();
+            throw e;
           }
         }
         if (this.data.getState() == ChannelValueStore.EMPTY) {
           return null;
         } else {
           final T value = this.data.get();
-          this.monitor.notifyAll();
+          this.lockCondition.signalAll();
           return value;
         }
       }
@@ -162,25 +206,27 @@ public class Channel<T> implements SelectableChannelInput<T>, ChannelOutput<T> {
   }
 
   @Override
-  public void readConnect() {
-    synchronized (this.monitor) {
+  public BaseCloseable readConnect() {
+    try (
+      var l = this.lock.lockX()) {
       if (isClosed()) {
         throw new IllegalStateException("Cannot connect to a closed channel");
       } else {
         this.numReaders++;
       }
-
     }
+    return this::readDisconnect;
   }
 
   @Override
   public void readDisconnect() {
-    synchronized (this.monitor) {
-      if (!this.closed) {
+    try (
+      var l = this.lock.lockX()) {
+      if (!this.closed.get()) {
         this.numReaders--;
         if (this.numReaders <= 0) {
           close();
-          this.monitor.notifyAll();
+          this.lockCondition.signalAll();
         }
       }
 
@@ -205,9 +251,11 @@ public class Channel<T> implements SelectableChannelInput<T>, ChannelOutput<T> {
    */
   @Override
   public void write(final T value) {
-    synchronized (this.writeMonitor) {
-      synchronized (this.monitor) {
-        if (this.closed) {
+    try (
+      var wl = this.writeLock.lockX()) {
+      try (
+        var l = this.lock.lockX()) {
+        if (this.closed.get()) {
           throw new ClosedException();
         }
         final MultiInputSelector tempAlt = this.alt;
@@ -215,22 +263,22 @@ public class Channel<T> implements SelectableChannelInput<T>, ChannelOutput<T> {
         if (tempAlt != null) {
           tempAlt.schedule();
         } else {
-          this.monitor.notifyAll();
+          this.lockCondition.signalAll();
         }
         if (this.data.getState() == ChannelValueStore.FULL) {
           try {
             try {
-              this.monitor.wait();
+              this.lockCondition.await();
             } catch (final InterruptedException e) {
-              throw new ThreadInterruptedException(e);
+              throw Exceptions.toRuntimeException(e);
             }
-            if (this.closed) {
+            if (this.closed.get()) {
               throw new ClosedException();
             }
-          } catch (final ThreadInterruptedException e) {
+          } catch (final WrappedInterruptedException e) {
             close();
-            this.monitor.notifyAll();
-            throw new ClosedException(e);
+            this.lockCondition.signalAll();
+            throw e;
           }
         }
       }
@@ -238,8 +286,9 @@ public class Channel<T> implements SelectableChannelInput<T>, ChannelOutput<T> {
   }
 
   @Override
-  public void writeConnect() {
-    synchronized (this.monitor) {
+  public BaseCloseable writeConnect() {
+    try (
+      var l = this.lock.lockX()) {
       if (this.writeClosed) {
         throw new IllegalStateException("Cannot connect to a closed channel");
       } else {
@@ -247,11 +296,13 @@ public class Channel<T> implements SelectableChannelInput<T>, ChannelOutput<T> {
       }
 
     }
+    return this::writeDisconnect;
   }
 
   @Override
   public void writeDisconnect() {
-    synchronized (this.monitor) {
+    try (
+      var l = this.lock.lockX()) {
       if (!this.writeClosed) {
         this.numWriters--;
         if (this.numWriters <= 0) {
@@ -260,7 +311,7 @@ public class Channel<T> implements SelectableChannelInput<T>, ChannelOutput<T> {
           if (tempAlt != null) {
             tempAlt.closeChannel();
           } else {
-            this.monitor.notifyAll();
+            this.lockCondition.signalAll();
           }
         }
       }

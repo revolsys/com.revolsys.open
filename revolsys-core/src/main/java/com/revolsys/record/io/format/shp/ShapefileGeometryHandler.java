@@ -8,9 +8,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.BiConsumer;
 
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.function.Function3;
-
+import com.revolsys.data.type.DataType;
+import com.revolsys.function.Function3;
 import com.revolsys.geometry.model.BoundingBox;
 import com.revolsys.geometry.model.Geometry;
 import com.revolsys.geometry.model.GeometryDataTypes;
@@ -232,7 +231,7 @@ public final class ShapefileGeometryHandler {
     final double[] coordinates, final int axisIndex) {
     for (int j = 0; j < vertexCount; j++) {
       double value = buffer.getDouble();
-      ;
+
       if (value == -Double.MAX_VALUE) {
         value = Double.NaN;
       }
@@ -244,7 +243,7 @@ public final class ShapefileGeometryHandler {
     final List<double[]> coordinateLists, final int axisIndex, final int axisCount) {
     buffer.getDouble();
     buffer.getDouble();
-    ;
+
     for (int i = 0; i < partIndex.length; i++) {
       final double[] coordinates = coordinateLists.get(i);
       final int vertexCount = coordinates.length / axisCount;
@@ -319,12 +318,12 @@ public final class ShapefileGeometryHandler {
     final double[] coordinates = readXYCoordinates(buffer, vertexCount, axisCount);
     buffer.getDouble();
     buffer.getDouble();
-    ;
+
     readCoordinates(buffer, vertexCount, axisCount, coordinates, 2);
     if (axisCount == 4) {
       buffer.getDouble();
       buffer.getDouble();
-      ;
+
       readCoordinates(buffer, vertexCount, axisCount, coordinates, 3);
     }
     return geometryFactory.punctual(axisCount, coordinates);

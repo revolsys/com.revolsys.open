@@ -24,15 +24,14 @@ import javax.swing.tree.TreeModel;
 import javax.swing.tree.TreeNode;
 import javax.swing.tree.TreePath;
 
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.data.type.DataTypes;
-import org.jeometry.common.logging.Logs;
-
 import com.revolsys.beans.ClassRegistry;
 import com.revolsys.beans.NonWeakListener;
 import com.revolsys.collection.NameProxy;
 import com.revolsys.collection.Parent;
 import com.revolsys.collection.iterator.IteratorEnumeration;
+import com.revolsys.data.type.DataType;
+import com.revolsys.data.type.DataTypes;
+import com.revolsys.logging.Logs;
 import com.revolsys.swing.Icons;
 import com.revolsys.swing.menu.MenuFactory;
 import com.revolsys.swing.parallel.Invoke;
@@ -58,9 +57,7 @@ public class BaseTreeNode implements TreeNode, Iterable<BaseTreeNode>, PropertyC
     final Function<Path, BaseTreeNode> pathFactory = PathTreeNode::newTreeNode;
     addNodeFactory(Path.class, pathFactory);
 
-    addNodeFactory(BaseTreeNode.class, (object) -> {
-      return (BaseTreeNode)object;
-    });
+    addNodeFactory(BaseTreeNode.class, object -> ((BaseTreeNode)object));
   }
 
   @SuppressWarnings({
@@ -70,8 +67,8 @@ public class BaseTreeNode implements TreeNode, Iterable<BaseTreeNode>, PropertyC
     NODE_FACTORY_REGISTRY.put(clazz, (Function)factory);
   }
 
-  public static void addNodeFactory(final Class<?> clazz, final Function<?, BaseTreeNode> factory,
-    final Icon icon) {
+  public static <C> void addNodeFactory(final Class<C> clazz,
+    final Function<C, BaseTreeNode> factory, final Icon icon) {
     addNodeFactory(clazz, factory);
     addNodeIcon(clazz, icon);
   }
@@ -111,6 +108,8 @@ public class BaseTreeNode implements TreeNode, Iterable<BaseTreeNode>, PropertyC
     }
     return node;
   }
+
+  private MenuFactory menu;
 
   private boolean open;
 
@@ -193,13 +192,14 @@ public class BaseTreeNode implements TreeNode, Iterable<BaseTreeNode>, PropertyC
   @Override
   public int compareTo(final BaseTreeNode other) {
     final String name1 = getName().toLowerCase();
-    final String name2 = other.getName().toLowerCase();
+    final String name2 = other.getName()
+      .toLowerCase();
     return name1.compareTo(name2);
   }
 
   public final void delete() {
     try {
-      final List<BaseTreeNode> children = this.getChildren();
+      final List<BaseTreeNode> children = getChildren();
       delete(children);
       closeDo();
       removeListener();
@@ -251,10 +251,13 @@ public class BaseTreeNode implements TreeNode, Iterable<BaseTreeNode>, PropertyC
       return true;
     } else if (object == userObject) {
       return true;
-    } else if (object.getClass().equals(getClass())) {
+    } else if (object.getClass()
+      .equals(getClass())) {
       final BaseTreeNode node = (BaseTreeNode)object;
       final Object otherUserObject1 = node.getUserObject();
-      if (DataType.equal(userObject, otherUserObject1)) {
+      if (userObject == null && otherUserObject1 == null) {
+        return getName().equals(node.getName());
+      } else if (DataType.equal(userObject, otherUserObject1)) {
         return true;
       } else {
         return false;
@@ -377,12 +380,15 @@ public class BaseTreeNode implements TreeNode, Iterable<BaseTreeNode>, PropertyC
   }
 
   public MenuFactory getMenu() {
-    final Object object = getUserObject();
-    if (object == null) {
-      return null;
-    } else {
-      return MenuFactory.getMenu(object);
+    if (this.menu == null) {
+      final Object object = getUserObject();
+      if (object == null) {
+        this.menu = new MenuFactory();
+      } else {
+        this.menu = MenuFactory.getMenu(object);
+      }
     }
+    return this.menu;
   }
 
   public String getName() {
@@ -666,11 +672,8 @@ public class BaseTreeNode implements TreeNode, Iterable<BaseTreeNode>, PropertyC
 
   public void nodeChanged() {
     final TreeModel model = getTreeModel();
-    if (model instanceof DefaultTreeModel) {
-      Invoke.later(() -> {
-        final DefaultTreeModel treeModel = (DefaultTreeModel)model;
-        treeModel.nodeChanged(this);
-      });
+    if (model instanceof final DefaultTreeModel treeModel) {
+      Invoke.later(() -> treeModel.nodeChanged(this));
     }
   }
 
@@ -685,25 +688,29 @@ public class BaseTreeNode implements TreeNode, Iterable<BaseTreeNode>, PropertyC
 
   protected void nodesChanged(final int... indicies) {
     final TreeModel model = getTreeModel();
-    if (model instanceof DefaultTreeModel) {
-      final DefaultTreeModel treeModel = (DefaultTreeModel)model;
+    if (model instanceof final DefaultTreeModel treeModel) {
       treeModel.nodesChanged(this, indicies);
     }
   }
 
   protected void nodesInserted(final int... indicies) {
     final TreeModel model = getTreeModel();
-    if (model instanceof DefaultTreeModel) {
-      final DefaultTreeModel treeModel = (DefaultTreeModel)model;
+    if (model instanceof final DefaultTreeModel treeModel) {
       treeModel.nodesWereInserted(this, indicies);
     }
   }
 
   protected void nodesRemoved(final int[] indicies, final Object... children) {
     final TreeModel model = getTreeModel();
-    if (model instanceof DefaultTreeModel) {
-      final DefaultTreeModel treeModel = (DefaultTreeModel)model;
+    if (model instanceof final DefaultTreeModel treeModel) {
       treeModel.nodesWereRemoved(this, indicies, children);
+    }
+  }
+
+  public void nodeStructureChanged() {
+    final TreeModel model = getTreeModel();
+    if (model instanceof final DefaultTreeModel treeModel) {
+      Invoke.later(() -> treeModel.nodeStructureChanged(this));
     }
   }
 

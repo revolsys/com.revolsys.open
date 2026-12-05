@@ -30,10 +30,10 @@ import javax.measure.Quantity;
 import javax.measure.Unit;
 import javax.measure.quantity.Length;
 
-import org.jeometry.common.function.BiFunctionDouble;
 import org.w3c.dom.Document;
 
 import com.revolsys.awt.ResetAffineTransform;
+import com.revolsys.function.BiFunctionDouble;
 import com.revolsys.geometry.model.BoundingBox;
 import com.revolsys.geometry.model.Geometry;
 import com.revolsys.geometry.model.GeometryFactory;
@@ -42,7 +42,6 @@ import com.revolsys.geometry.model.Point;
 import com.revolsys.geometry.model.Polygon;
 import com.revolsys.geometry.model.TopologyException;
 import com.revolsys.geometry.model.impl.PointDoubleXYOrientation;
-import com.revolsys.io.BaseCloseable;
 import com.revolsys.raster.GeoreferencedImage;
 import com.revolsys.record.Record;
 import com.revolsys.swing.Fonts;
@@ -64,6 +63,7 @@ import com.revolsys.swing.map.layer.record.style.marker.SvgMarker;
 import com.revolsys.swing.map.layer.record.style.marker.TextMarker;
 import com.revolsys.swing.map.view.TextStyleViewRenderer;
 import com.revolsys.swing.map.view.ViewRenderer;
+import com.revolsys.util.BaseCloseable;
 import com.revolsys.util.Property;
 
 import tech.units.indriya.quantity.Quantities;
@@ -289,7 +289,7 @@ public class Graphics2DViewRenderer extends ViewRenderer {
 
   public static final AffineTransform IDENTITY_TRANSFORM = new AffineTransform();
 
-  protected AffineTransform canvasModelTransform = IDENTITY_TRANSFORM;;
+  protected AffineTransform canvasModelTransform = IDENTITY_TRANSFORM;
 
   protected AffineTransform canvasOriginalTransform = IDENTITY_TRANSFORM;
 
@@ -651,7 +651,7 @@ public class Graphics2DViewRenderer extends ViewRenderer {
                   dx = 0;
                   horizontalAlignment = "left";
                 }
-                final double viewWidth = this.getViewWidthPixels();
+                final double viewWidth = getViewWidthPixels();
                 if (screenX + maxWidth > viewWidth) {
                   screenX = (int)(viewWidth - maxWidth - 1);
                   dx = 0;
@@ -661,7 +661,7 @@ public class Graphics2DViewRenderer extends ViewRenderer {
                   screenY = 1;
                   dy = 0;
                 }
-                final double viewHeight = this.getViewHeightPixels();
+                final double viewHeight = getViewHeightPixels();
                 if (screenY > viewHeight) {
                   screenY = viewHeight - 1 - maxHeight;
                   dy = 0;
@@ -710,8 +710,7 @@ public class Graphics2DViewRenderer extends ViewRenderer {
 
                 final double radius = style.getTextHaloRadius();
                 final Unit<Length> unit = style.getTextSizeUnit();
-                final double textHaloRadius = this
-                  .toDisplayValue(Quantities.getQuantity(radius, unit));
+                final double textHaloRadius = toDisplayValue(Quantities.getQuantity(radius, unit));
                 if (textHaloRadius > 0) {
                   final Stroke savedStroke = graphics.getStroke();
                   final Stroke outlineStroke = new BasicStroke((float)(textHaloRadius + 1),

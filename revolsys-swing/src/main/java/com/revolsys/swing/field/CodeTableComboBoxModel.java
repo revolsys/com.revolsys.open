@@ -9,8 +9,8 @@ import javax.swing.AbstractListModel;
 import javax.swing.ComboBoxModel;
 
 import org.jdesktop.swingx.autocomplete.ComboBoxCellEditor;
-import org.jeometry.common.data.identifier.Identifier;
 
+import com.revolsys.data.identifier.Identifier;
 import com.revolsys.record.code.CodeTable;
 import com.revolsys.swing.parallel.Invoke;
 import com.revolsys.util.Property;
@@ -95,7 +95,8 @@ public class CodeTableComboBoxModel extends AbstractListModel<Identifier>
       index--;
     }
     if (index >= 0 && index < getSize()) {
-      return this.codeTable.getIdentifier(index);
+      final List<Identifier> identifiers = this.codeTable.getIdentifiers();
+      return identifiers.get(index);
     } else {
       return null;
     }
@@ -115,7 +116,7 @@ public class CodeTableComboBoxModel extends AbstractListModel<Identifier>
     if (this.codeTable == null) {
       return 0;
     } else {
-      int size = this.codeTable.size();
+      int size = this.codeTable.getIdentifiers().size();
       if (this.allowNull) {
         size++;
       }

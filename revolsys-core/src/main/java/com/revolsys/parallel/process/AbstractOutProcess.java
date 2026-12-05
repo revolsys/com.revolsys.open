@@ -1,7 +1,6 @@
 package com.revolsys.parallel.process;
 
-import org.jeometry.common.logging.Logs;
-
+import com.revolsys.logging.Logs;
 import com.revolsys.parallel.channel.Channel;
 import com.revolsys.parallel.channel.ClosedException;
 import com.revolsys.parallel.channel.store.Buffer;
@@ -64,7 +63,6 @@ public abstract class AbstractOutProcess<T> extends AbstractProcess implements O
       Logs.debug(this, "Shutdown");
     } catch (final Throwable e) {
       Logs.error(this, e.getMessage(), e);
-      getProcessNetwork().stop();
     } finally {
       if (this.out != null) {
         this.out.writeDisconnect();

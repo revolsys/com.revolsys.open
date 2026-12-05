@@ -6,29 +6,24 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.TreeMap;
-import java.util.function.Consumer;
 import java.util.function.Function;
-import java.util.function.Supplier;
 
-import org.jeometry.common.data.identifier.Identifier;
-import org.jeometry.common.io.FileNameProxy;
-
+import com.revolsys.collection.iterator.Reader;
+import com.revolsys.collection.json.JsonObject;
 import com.revolsys.collection.map.MapEx;
+import com.revolsys.data.identifier.Identifier;
 import com.revolsys.geometry.model.ClockDirection;
 import com.revolsys.geometry.model.GeometryFactory;
-import com.revolsys.io.BaseCloseable;
+import com.revolsys.io.FileNameProxy;
 import com.revolsys.io.IoFactory;
-import com.revolsys.io.Reader;
 import com.revolsys.record.ArrayRecord;
 import com.revolsys.record.Record;
 import com.revolsys.record.RecordFactory;
-import com.revolsys.record.io.format.json.JsonObject;
 import com.revolsys.record.io.format.zip.ZipRecordReader;
 import com.revolsys.record.schema.RecordDefinition;
 import com.revolsys.record.schema.RecordDefinitionProxy;
 import com.revolsys.spring.resource.Resource;
-
-import reactor.core.publisher.Flux;
+import com.revolsys.util.BaseCloseable;
 
 public interface RecordReader extends Reader<Record>, RecordDefinitionProxy {
   public static class Builder {
@@ -85,8 +80,12 @@ public interface RecordReader extends Reader<Record>, RecordDefinitionProxy {
 
   static Builder builder(final Object source) {
     final RecordReaderFactory readerFactory = IoFactory.factory(RecordReaderFactory.class, source);
-    return new Builder(readerFactory).setSource(source);
+    return builder(readerFactory).setSource(source);
 
+  }
+
+  static Builder builder(final RecordReaderFactory readerFactory) {
+    return new Builder(readerFactory);
   }
 
   static Builder builderFileName(final FileNameProxy fileNameProxy) {
@@ -97,13 +96,13 @@ public interface RecordReader extends Reader<Record>, RecordDefinitionProxy {
       final String fileName = fileNameProxy.getFileName();
       readerFactory = IoFactory.factoryByFileName(RecordReaderFactory.class, fileName);
     }
-    return new Builder(readerFactory);
+    return builder(readerFactory);
   }
 
   static Builder builderFileName(final String fileName) {
     final RecordReaderFactory readerFactory = IoFactory.factoryByFileName(RecordReaderFactory.class,
       fileName);
-    return new Builder(readerFactory);
+    return builder(readerFactory);
   }
 
   static RecordReader empty() {
@@ -112,33 +111,6 @@ public interface RecordReader extends Reader<Record>, RecordDefinitionProxy {
 
   static RecordReader empty(final RecordDefinition recordDefinition) {
     return new ListRecordReader(recordDefinition);
-  }
-
-  static Flux<Record> flux(final Object target) {
-    return flux(() -> target, null);
-  }
-
-  static Flux<Record> flux(final Object target, final Consumer<RecordReader> readerInitalizer) {
-    return flux(() -> target, readerInitalizer);
-  }
-
-  static Flux<Record> flux(final Supplier<Object> targetSupplier) {
-    return flux(targetSupplier, null);
-  }
-
-  static Flux<Record> flux(final Supplier<Object> targetSupplier,
-    final Consumer<RecordReader> readerInitalizer) {
-    return BaseCloseable.fluxUsing(//
-      () -> {
-        final RecordReader reader = newRecordReader(targetSupplier.get());
-        if (readerInitalizer != null) {
-          readerInitalizer.accept(reader);
-        }
-        return reader;
-      }, //
-      (reader) -> reader.flux() //
-    //
-    );
   }
 
   static boolean isReadable(final Object source) {
@@ -233,6 +205,9 @@ public interface RecordReader extends Reader<Record>, RecordDefinitionProxy {
 
   default ClockDirection getPolygonRingDirection() {
     return ClockDirection.NONE;
+  }
+
+  default void init() {
   }
 
   default Map<Identifier, Record> readRecordsById() {

@@ -32,8 +32,7 @@
  */
 package com.revolsys.geometry.model.impl;
 
-import org.jeometry.common.exception.Exceptions;
-
+import com.revolsys.exception.Exceptions;
 import com.revolsys.geometry.model.Geometry;
 import com.revolsys.geometry.model.LineString;
 
@@ -65,7 +64,7 @@ public abstract class AbstractLineString implements LineString {
     try {
       return (LineString)super.clone();
     } catch (final CloneNotSupportedException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 

@@ -4,8 +4,8 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.NoSuchElementException;
 
+import com.revolsys.collection.iterator.Reader;
 import com.revolsys.io.AbstractDirectoryReader;
-import com.revolsys.io.Reader;
 import com.revolsys.record.Record;
 import com.revolsys.record.schema.RecordDefinition;
 import com.revolsys.record.schema.RecordDefinitionFactory;
@@ -31,10 +31,10 @@ public class RecordDirectoryReader extends AbstractDirectoryReader<Record>
     }
   }
 
+  @SuppressWarnings("unchecked")
   @Override
-  public RecordDefinition getRecordDefinition(final String path) {
-    final RecordDefinition recordDefinition = this.typePathRecordDefinitionMap.get(path);
-    return recordDefinition;
+  public <RD extends RecordDefinition> RD getRecordDefinition(final CharSequence path) {
+    return (RD)this.typePathRecordDefinitionMap.get(path);
   }
 
   public LabelCounters getStatistics() {
