@@ -587,12 +587,13 @@ public abstract class AbstractRecordLayer extends AbstractLayer implements
         } else {
           addRecordShowTable(parameters);
         }
+
+      } else {
+        Dialogs.showMessageDialog(
+          "Adding records is not enabled for the " + getPath()
+            + " layer. If possible make the layer editable",
+          "Cannot Add Record", JOptionPane.ERROR_MESSAGE);
       }
-    } else {
-      Dialogs.showMessageDialog(
-        "Adding records is not enabled for the " + getPath()
-          + " layer. If possible make the layer editable",
-        "Cannot Add Record", JOptionPane.ERROR_MESSAGE);
     }
   }
 
@@ -2279,6 +2280,7 @@ public abstract class AbstractRecordLayer extends AbstractLayer implements
   }
 
   public LayerRecord newLayerRecord(final Map<String, ? extends Object> values) {
+
     if (!isReadOnly() && isEditable() && isCanAddRecords()) {
       final RecordFactory<LayerRecord> recordFactory = getRecordFactory();
       final LayerRecord record = recordFactory.newRecord(getRecordDefinition());
@@ -2472,6 +2474,20 @@ public abstract class AbstractRecordLayer extends AbstractLayer implements
   @Override
   protected Component newTableViewComponent(final MapEx config) {
     return newTablePanel(config);
+  }
+
+  /**
+   * Create the record that replaces a deleted record when its delete is undone. The default creates
+   * a new record from the values. Override to copy anything that is not a field value from the
+   * deleted record onto the new record.
+   *
+   * @param deletedRecord The record that was deleted.
+   * @param values The field values of the deleted record at the time it was deleted.
+   * @return The new record, or null if the layer cannot add records.
+   */
+  public LayerRecord newUndoDeleteRecord(final Record deletedRecord,
+    final Map<String, ? extends Object> values) {
+    return this.newLayerRecord(values);
   }
 
   public void panToBoundingBox(final BoundingBox boundingBox) {

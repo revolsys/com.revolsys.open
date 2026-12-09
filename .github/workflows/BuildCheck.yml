@@ -3,9 +3,9 @@ name: Build Check
 on:
   push:
     branches:
-    - 'main'
-    - 'feature/*'
-    - 'patch/*'
+      - "main"
+      - "feature/*"
+      - "patch/*"
 
   workflow_dispatch:
 
@@ -14,17 +14,16 @@ jobs:
     runs-on: ubuntu-latest
 
     env:
-# The vars below must be added to the Github Repository settings variables for Actions
+      # The vars below must be added to the Github Repository settings variables for Actions
       JEOMETRY_REPO: ${{vars.JEOMETRY_REPO}}
 
     steps:
-
       - name: Initialize Environment
         run: |
           if [ -z "${JEOMETRY_REPO}" ]; then
             echo "JEOMETRY_REPO=jeometry-org/jeometry" >> $GITHUB_ENV
           fi
-          
+
           REF="$GITHUB_REF"
           if [[ "$REF" =~ ^refs/heads/.* ]]; then
             REF="${REF/refs\/heads\//}"
@@ -40,26 +39,26 @@ jobs:
           echo "OTHER_REF=${OTHER_REF}" >> $GITHUB_ENV
 
       - name: Checkout jeometry
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           ref: ${{env.OTHER_REF}}
           repository: ${{env.JEOMETRY_REPO}}
           path: jeometry
-          token: ${{secrets.PUSH_TOKEN}}
+          #token: ${{secrets.PUSH_TOKEN}}
 
       - name: Checkout revolsys
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           ref: ${{env.REF}}
           repository: ${{github.repository}}
           path: revolsys
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - name: Set up JDK 25
+        uses: actions/setup-java@v5
         with:
-          java-version: '17'
-          distribution: 'microsoft'
-          cache: 'maven'
+          java-version: "25"
+          distribution: "temurin"
+          cache: "maven"
 
       - name: Get Project Version
         working-directory: ./revolsys

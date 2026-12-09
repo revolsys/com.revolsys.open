@@ -845,7 +845,11 @@ public class LayerRecordForm extends JPanel implements PropertyChangeListener, C
         return (T)value;
       }
     } else {
-      final Identifier id = codeTable.getIdentifier(value);
+
+      final Identifier id = codeTable.getEntry(value)
+        .addCallback(e -> firePropertyChange(name, null, e))
+        .identifierOrDefault(null);
+
       return (T)id;
     }
   }
@@ -1317,7 +1321,7 @@ public class LayerRecordForm extends JPanel implements PropertyChangeListener, C
         originalString = DataTypes.toString(originalValue);
       }
       field.setFieldToolTip(originalString);
-      field.setFieldBackgroundColor(new Color(0, 255, 0, 31));
+      field.setFieldBackgroundColor(new Color(211, 242, 211));
     } else {
       field.setFieldToolTip("");
     }
