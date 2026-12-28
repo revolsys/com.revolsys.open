@@ -10,8 +10,7 @@ import javax.script.ScriptEngine;
 import javax.script.ScriptException;
 import javax.script.SimpleBindings;
 
-import org.jeometry.common.exception.Exceptions;
-
+import com.revolsys.exception.Exceptions;
 import com.revolsys.properties.ObjectWithProperties;
 import com.revolsys.record.schema.RecordDefinition;
 import com.revolsys.swing.SwingUtil;
@@ -69,7 +68,7 @@ public interface RecordLayerFieldUiFactory extends RecordLayerProxy {
         bindings.put("fieldName", fieldName);
         factory = (Function<O, F>)engine.eval(script, bindings);
       } catch (final ScriptException e) {
-        throw Exceptions.wrap(e);
+        throw Exceptions.toRuntimeException(e);
       }
     }
     return factory.apply(owner);
@@ -114,7 +113,7 @@ public interface RecordLayerFieldUiFactory extends RecordLayerProxy {
         bindings.put("fieldName", fieldName);
         factory = (Supplier<F>)engine.eval(script, bindings);
       } catch (final ScriptException e) {
-        throw Exceptions.wrap(e);
+        throw Exceptions.toRuntimeException(e);
       }
     }
     return factory.get();

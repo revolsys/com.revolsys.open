@@ -4,6 +4,7 @@ import java.awt.image.BufferedImage;
 import java.util.Map;
 import java.util.function.BiFunction;
 
+import com.revolsys.collection.json.JsonObject;
 import com.revolsys.elevation.gridded.GriddedElevationModel;
 import com.revolsys.elevation.gridded.GriddedElevationModelImage;
 import com.revolsys.elevation.gridded.rasterizer.ColorGradientGriddedElevationModelRasterizer;
@@ -13,7 +14,6 @@ import com.revolsys.elevation.gridded.rasterizer.HillShadeGriddedElevationModelR
 import com.revolsys.elevation.gridded.rasterizer.SlopeColorGradientGriddedElevationModelRasterizer;
 import com.revolsys.geometry.model.BoundingBox;
 import com.revolsys.raster.BufferedGeoreferencedImage;
-import com.revolsys.record.io.format.json.JsonObject;
 import com.revolsys.swing.component.Form;
 import com.revolsys.swing.map.layer.LayerRenderer;
 import com.revolsys.swing.map.layer.MultipleLayerRenderer;
@@ -25,6 +25,7 @@ import com.revolsys.swing.map.layer.elevation.gridded.renderer.jocl.GriddedEleva
 import com.revolsys.swing.map.layer.elevation.gridded.renderer.jocl.JoclGriddedElevationModelImageRasterizer;
 import com.revolsys.swing.map.view.ViewRenderer;
 import com.revolsys.swing.menu.MenuFactory;
+import com.revolsys.util.concurrent.Concurrent;
 
 public class RasterizerGriddedElevationModelLayerRenderer
   extends AbstractGriddedElevationModelLayerRenderer {
@@ -219,16 +220,16 @@ public class RasterizerGriddedElevationModelLayerRenderer
             synchronized (this) {
               if (this.redraw && this.worker == null) {
                 this.redraw = false;
-                this.worker = new Thread(() -> {
-                  synchronized (this) {
-                    if (this.worker == Thread.currentThread()) {
-                      this.image.redraw();
-                      this.worker = null;
+                this.worker = Concurrent.virtual("GridRenderer")
+                  .start(() -> {
+                    synchronized (this) {
+                      if (this.worker == Thread.currentThread()) {
+                        this.image.redraw();
+                        this.worker = null;
+                      }
+                      layer.redraw();
                     }
-                    layer.redraw();
-                  }
-                });
-                this.worker.start();
+                  });
               }
             }
           }

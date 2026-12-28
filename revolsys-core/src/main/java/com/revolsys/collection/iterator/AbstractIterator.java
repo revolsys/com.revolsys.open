@@ -2,14 +2,14 @@ package com.revolsys.collection.iterator;
 
 import java.util.Iterator;
 import java.util.NoSuchElementException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
-import jakarta.annotation.PreDestroy;
-
-import com.revolsys.io.Reader;
 import com.revolsys.properties.BaseObjectWithProperties;
 
 public abstract class AbstractIterator<T> extends BaseObjectWithProperties
   implements Iterator<T>, Reader<T> {
+
+  private final AtomicBoolean closed = new AtomicBoolean();
 
   private boolean hasNext = true;
 
@@ -20,11 +20,12 @@ public abstract class AbstractIterator<T> extends BaseObjectWithProperties
   private T object;
 
   @Override
-  @PreDestroy
   public final void close() {
-    this.hasNext = false;
-    this.object = null;
-    closeDo();
+    if (this.closed.compareAndSet(false, true)) {
+      this.hasNext = false;
+      this.object = null;
+      closeDo();
+    }
   }
 
   protected void closeDo() {
@@ -42,7 +43,7 @@ public abstract class AbstractIterator<T> extends BaseObjectWithProperties
   }
 
   @Override
-  public synchronized final boolean hasNext() {
+  public final boolean hasNext() {
     if (this.hasNext) {
       init();
       if (this.loadNext) {
@@ -58,7 +59,7 @@ public abstract class AbstractIterator<T> extends BaseObjectWithProperties
     return this.hasNext;
   }
 
-  public synchronized void init() {
+  public void init() {
     if (!this.initialized) {
       this.initialized = true;
       initDo();
@@ -74,7 +75,7 @@ public abstract class AbstractIterator<T> extends BaseObjectWithProperties
   }
 
   @Override
-  public synchronized final T next() {
+  public final T next() {
     if (hasNext()) {
       final T currentObject = this.object;
       this.loadNext = true;

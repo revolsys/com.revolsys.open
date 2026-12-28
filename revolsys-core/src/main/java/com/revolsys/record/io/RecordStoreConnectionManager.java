@@ -11,11 +11,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 
+import com.revolsys.collection.json.JsonObject;
 import com.revolsys.collection.map.MapEx;
 import com.revolsys.connection.AbstractConnectionRegistryManager;
 import com.revolsys.io.FileUtil;
 import com.revolsys.io.file.Paths;
-import com.revolsys.record.io.format.json.JsonObject;
 import com.revolsys.record.schema.RecordStore;
 import com.revolsys.spring.resource.PathResource;
 import com.revolsys.spring.resource.Resource;
@@ -60,12 +60,11 @@ public class RecordStoreConnectionManager
 
   /**
    * Get an initialized record store.
-   * @param connectionProperties
+   * @param config
    * @return
    */
   @SuppressWarnings("unchecked")
   public static <T extends RecordStore> T getRecordStore(final MapEx config) {
-    @SuppressWarnings("rawtypes")
     final MapEx configClone = config.clone();
     synchronized (recordStoreByConfig) {
       RecordStore recordStore = recordStoreByConfig.get(configClone);

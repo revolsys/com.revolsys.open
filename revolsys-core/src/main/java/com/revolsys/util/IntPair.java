@@ -2,7 +2,7 @@ package com.revolsys.util;
 
 import java.util.List;
 
-import org.jeometry.common.exception.Exceptions;
+import com.revolsys.exception.Exceptions;
 
 public class IntPair implements Cloneable, Comparable<IntPair> {
 
@@ -27,7 +27,7 @@ public class IntPair implements Cloneable, Comparable<IntPair> {
     try {
       return (IntPair)super.clone();
     } catch (final CloneNotSupportedException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 

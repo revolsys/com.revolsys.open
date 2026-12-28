@@ -1,9 +1,7 @@
 package com.revolsys.record.query;
 
-import java.util.List;
-
-import org.jeometry.common.io.PathName;
-
+import com.revolsys.collection.list.ListEx;
+import com.revolsys.io.PathName;
 import com.revolsys.record.schema.FieldDefinition;
 import com.revolsys.record.schema.RecordDefinition;
 
@@ -20,20 +18,20 @@ public class TableAlias implements TableReference {
   }
 
   @Override
-  public void appendQueryValue(final Query query, final StringBuilder sql,
+  public void appendQueryValue(final QueryStatement statement, final SqlAppendable sql,
     final QueryValue queryValue) {
-    this.table.appendQueryValue(query, sql, queryValue);
+    this.table.appendQueryValue(statement, sql, queryValue);
   }
 
   @Override
-  public void appendSelect(final Query query, final Appendable string,
+  public void appendSelect(final QueryStatement statement, final SqlAppendable string,
     final QueryValue queryValue) {
     // TODO Auto-generated method stub
 
   }
 
   @Override
-  public void appendSelectAll(final Query query, final Appendable string) {
+  public void appendSelectAll(final QueryStatement statement, final SqlAppendable string) {
     // TODO Auto-generated method stub
 
   }
@@ -45,7 +43,7 @@ public class TableAlias implements TableReference {
   }
 
   @Override
-  public List<FieldDefinition> getFields() {
+  public ListEx<FieldDefinition> getFields() {
     // TODO Auto-generated method stub
     return null;
   }

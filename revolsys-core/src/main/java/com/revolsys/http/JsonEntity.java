@@ -3,7 +3,7 @@ package com.revolsys.http;
 import org.apache.hc.core5.http.ContentType;
 import org.apache.hc.core5.http.io.entity.StringEntity;
 
-import com.revolsys.record.io.format.json.JsonType;
+import com.revolsys.collection.json.JsonType;
 
 public class JsonEntity extends StringEntity {
 

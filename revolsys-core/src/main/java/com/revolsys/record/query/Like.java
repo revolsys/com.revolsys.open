@@ -1,8 +1,7 @@
 package com.revolsys.record.query;
 
-import org.jeometry.common.data.type.DataType;
-
 import com.revolsys.collection.map.MapEx;
+import com.revolsys.data.type.DataType;
 import com.revolsys.util.Property;
 
 public class Like extends BinaryCondition {
@@ -39,6 +38,11 @@ public class Like extends BinaryCondition {
   @Override
   public Like clone() {
     return (Like)super.clone();
+  }
+
+  @Override
+  public Like newCondition(final QueryValue left, final QueryValue right) {
+    return new Like(left, right);
   }
 
   @Override

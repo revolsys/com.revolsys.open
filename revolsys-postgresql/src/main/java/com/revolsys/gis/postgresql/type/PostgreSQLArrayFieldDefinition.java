@@ -4,20 +4,24 @@ import java.sql.Array;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 
-import org.jeometry.common.data.type.CollectionDataType;
-import org.jeometry.common.data.type.DataType;
 import org.postgresql.jdbc.PgConnection;
 
+import com.revolsys.collection.list.ListEx;
+import com.revolsys.collection.list.Lists;
+import com.revolsys.data.type.CollectionDataType;
+import com.revolsys.data.type.DataType;
 import com.revolsys.jdbc.field.JdbcFieldDefinition;
 import com.revolsys.record.query.ColumnIndexes;
+import com.revolsys.record.query.ColumnReference;
+import com.revolsys.record.schema.ArrayColumnReference;
 import com.revolsys.record.schema.RecordDefinition;
 
-public class PostgreSQLArrayFieldDefinition extends JdbcFieldDefinition {
+public class PostgreSQLArrayFieldDefinition extends JdbcFieldDefinition
+  implements ArrayColumnReference {
 
   private final DataType elementDataType;
 
@@ -27,37 +31,54 @@ public class PostgreSQLArrayFieldDefinition extends JdbcFieldDefinition {
 
   public PostgreSQLArrayFieldDefinition(final String dbName, final String name,
     final CollectionDataType dataType, final String elementDbDataType, final int sqlType,
-    final int length, final int scale, final boolean required, final String description,
-    final JdbcFieldDefinition elementField, final Map<String, Object> properties) {
-    super(dbName, name, dataType, sqlType, length, scale, required, description, properties);
+    final String dbDataType, final int length, final int scale, final boolean required,
+    final String description, final JdbcFieldDefinition elementField,
+    final Map<String, Object> properties) {
+    super(
+      dbName,
+        name,
+        dataType,
+        sqlType,
+        dbDataType,
+        length,
+        scale,
+        required,
+        description,
+        properties);
     this.elementDbDataType = elementDbDataType;
     this.elementDataType = dataType.getContentType();
     this.elementField = elementField;
   }
 
   @Override
+  public ColumnReference arrayElementColumn() {
+    return this.elementField;
+  }
+
+  @Override
   public PostgreSQLArrayFieldDefinition clone() {
     final PostgreSQLArrayFieldDefinition clone = new PostgreSQLArrayFieldDefinition(getDbName(),
       getName(), (CollectionDataType)getDataType(), this.elementDbDataType, getSqlType(),
-      getLength(), getScale(), isRequired(), getDescription(), this.elementField, getProperties());
+      getDbDataType(), getLength(), getScale(), isRequired(), getDescription(), this.elementField,
+      getProperties());
     postClone(clone);
     return clone;
   }
 
   @Override
-  public Object getValueFromResultSet(final RecordDefinition recordDefinition,
+  public Object getValueFromResultSet(final RecordDefinition recordDefinition, final int fieldIndex,
     final ResultSet resultSet, final ColumnIndexes indexes, final boolean internStrings)
     throws SQLException {
     final Object value = resultSet.getObject(indexes.incrementAndGet());
     if (value instanceof Array) {
       final Array array = (Array)value;
-      final List<Object> values = new ArrayList<>();
+      final ListEx<Object> values = Lists.newArray();
       final ResultSet arrayResultSet = array.getResultSet();
       final ColumnIndexes columnIndex = new ColumnIndexes();
       while (arrayResultSet.next()) {
         columnIndex.columnIndex = 1;
         final Object elementValue = this.elementField.getValueFromResultSet(recordDefinition,
-          arrayResultSet, columnIndex, internStrings);
+          fieldIndex, arrayResultSet, columnIndex, internStrings);
         values.add(elementValue);
       }
       return values;
@@ -82,18 +103,26 @@ public class PostgreSQLArrayFieldDefinition extends JdbcFieldDefinition {
       for (final Object element : elements) {
         values[i++] = this.elementDataType.toObject(element);
       }
-      final PgConnection connection = statement.getConnection().unwrap(PgConnection.class);
+      final PgConnection connection = statement.getConnection()
+        .unwrap(PgConnection.class);
       array = connection.createArrayOf(this.elementDbDataType, values);
     } else {
       final Object[] values = new Object[] {
         this.elementDataType.toObject(value)
       };
-      final PgConnection connection = statement.getConnection().unwrap(PgConnection.class);
+      final PgConnection connection = statement.getConnection()
+        .unwrap(PgConnection.class);
       array = connection.createArrayOf(this.elementDbDataType, values);
     }
 
     statement.setArray(parameterIndex, array);
     return parameterIndex + 1;
+  }
+
+  @Override
+  public int setPreparedStatementArray(final PreparedStatement statement, final int parameterIndex,
+    final List<?> values) throws SQLException {
+    return setPreparedStatementValue(statement, parameterIndex, values);
   }
 
   @Override

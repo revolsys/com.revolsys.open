@@ -21,14 +21,13 @@ import java.util.function.Consumer;
 
 import javax.swing.SwingUtilities;
 
-import org.jeometry.common.awt.WebColors;
-
+import com.revolsys.awt.WebColors;
+import com.revolsys.collection.value.ThreadBooleanValue;
 import com.revolsys.geometry.model.BoundingBox;
 import com.revolsys.geometry.model.Geometry;
 import com.revolsys.geometry.model.GeometryFactory;
 import com.revolsys.geometry.model.editor.BoundingBoxEditor;
 import com.revolsys.geometry.model.vertex.Vertex;
-import com.revolsys.io.BaseCloseable;
 import com.revolsys.raster.GeoreferencedImage;
 import com.revolsys.record.Record;
 import com.revolsys.swing.Icons;
@@ -57,9 +56,9 @@ import com.revolsys.swing.map.view.graphics.Graphics2DViewRenderer;
 import com.revolsys.swing.parallel.Invoke;
 import com.revolsys.swing.table.AbstractTableModel;
 import com.revolsys.swing.table.TablePanel;
+import com.revolsys.util.BaseCloseable;
 import com.revolsys.util.Cancellable;
 import com.revolsys.util.Property;
-import com.revolsys.value.ThreadBooleanValue;
 
 public class SelectRecordsOverlay extends AbstractOverlay {
   public static final String ACTION_SELECT_RECORDS = "Select Records";
@@ -573,7 +572,7 @@ public class SelectRecordsOverlay extends AbstractOverlay {
   private void unSelectRecords(final LayerGroup group, final BoundingBox boundingBox) {
 
     final double scale = getViewportScale();
-    group.forEachReverse((layer) -> {
+    group.forEachReverse(layer -> {
       if (layer instanceof LayerGroup) {
         final LayerGroup childGroup = (LayerGroup)layer;
         unSelectRecords(childGroup, boundingBox);

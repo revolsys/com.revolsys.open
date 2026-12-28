@@ -5,7 +5,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 
-import org.jeometry.common.exception.Exceptions;
+import com.revolsys.exception.Exceptions;
 
 public class SerializablePageValueManager<T> implements PageValueManager<T> {
   @Override
@@ -57,7 +57,7 @@ public class SerializablePageValueManager<T> implements PageValueManager<T> {
   @Override
   public <V extends T> V readFromPage(final Page page) {
     final byte[] bytes = getBytes(page);
-    return getValue(bytes);
+    return (V)getValue(bytes);
   }
 
 }

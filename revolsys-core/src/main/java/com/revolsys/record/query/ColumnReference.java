@@ -3,20 +3,28 @@ package com.revolsys.record.query;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-
-import org.jeometry.common.data.type.DataType;
+import java.util.Map;
 
 import com.revolsys.collection.map.MapEx;
+import com.revolsys.data.type.DataType;
 import com.revolsys.record.RecordState;
 import com.revolsys.record.schema.FieldDefinition;
 import com.revolsys.record.schema.RecordDefinition;
 
 public interface ColumnReference extends QueryValue {
 
-  void appendName(final Appendable string);
+  void appendColumnName(final SqlAppendable sql);
+
+  default void appendColumnNameWithPrefix(final SqlAppendable sql) {
+    appendColumnPrefix(sql);
+    appendColumnName(sql);
+  }
+
+  default void appendColumnPrefix(final SqlAppendable sql) {
+  }
 
   @Override
-  default int appendParameters(final int index, final PreparedStatement statement) {
+  default int appendParameters(final int index, Map<String, Object> parameters, final PreparedStatement statement) {
     return index;
   }
 
@@ -29,8 +37,17 @@ public interface ColumnReference extends QueryValue {
     return getName();
   }
 
+  @Override
+  default ColumnReference getColumn() {
+    return this;
+  }
+
   default DataType getDataType() {
-    return getFieldDefinition().getDataType();
+    final var fieldDefinition = getFieldDefinition();
+    if (fieldDefinition == null) {
+      return null;
+    }
+    return fieldDefinition.getDataType();
   }
 
   FieldDefinition getFieldDefinition();
@@ -40,7 +57,7 @@ public interface ColumnReference extends QueryValue {
   @Override
   String getStringValue(final MapEx record);
 
-  TableReference getTable();
+  TableReferenceProxy getTable();
 
   @Override
   @SuppressWarnings("unchecked")
@@ -48,16 +65,16 @@ public interface ColumnReference extends QueryValue {
     if (record == null) {
       return null;
     } else {
-      final String name = getName();
+      final CharSequence name = getName();
       final DataType dataType = getDataType();
-      return (V)record.getValue(name, dataType);
+      return (V)record.getTypedValue(name, dataType);
     }
   }
 
   default Object getValueFromResultSet(final RecordDefinition recordDefinition,
-    final ResultSet resultSet, final ColumnIndexes indexes, final boolean internStrings,
-    final String aliasName) throws SQLException {
-    return getValueFromResultSet(recordDefinition, resultSet, indexes, internStrings);
+    final int fieldIndex, final ResultSet resultSet, final ColumnIndexes indexes,
+    final boolean internStrings, final String aliasName) throws SQLException {
+    return getValueFromResultSet(recordDefinition, fieldIndex, resultSet, indexes, internStrings);
   }
 
   @SuppressWarnings("unchecked")

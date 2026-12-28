@@ -1,7 +1,6 @@
 package com.revolsys.record.io.format.esri.rest.map;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -9,13 +8,14 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.function.BiFunction;
 
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.exception.Exceptions;
-import org.jeometry.common.logging.Logs;
-
 import com.revolsys.collection.iterator.AbstractIterator;
+import com.revolsys.collection.json.JsonParser;
+import com.revolsys.collection.json.JsonParser.EventType;
+import com.revolsys.collection.list.ListEx;
 import com.revolsys.collection.map.MapEx;
 import com.revolsys.collection.map.Maps;
+import com.revolsys.data.type.DataType;
+import com.revolsys.exception.Exceptions;
 import com.revolsys.geometry.model.Geometry;
 import com.revolsys.geometry.model.GeometryDataTypes;
 import com.revolsys.geometry.model.GeometryFactory;
@@ -23,17 +23,15 @@ import com.revolsys.geometry.model.LineString;
 import com.revolsys.geometry.model.LinearRing;
 import com.revolsys.geometry.model.Point;
 import com.revolsys.geometry.model.Polygon;
-import com.revolsys.io.BaseCloseable;
-import com.revolsys.io.FileUtil;
+import com.revolsys.logging.Logs;
 import com.revolsys.net.urlcache.FileResponseCache;
 import com.revolsys.record.Record;
 import com.revolsys.record.RecordFactory;
 import com.revolsys.record.RecordState;
 import com.revolsys.record.io.RecordReader;
-import com.revolsys.record.io.format.json.JsonParser;
-import com.revolsys.record.io.format.json.JsonParser.EventType;
 import com.revolsys.record.schema.RecordDefinition;
 import com.revolsys.spring.resource.Resource;
+import com.revolsys.util.BaseCloseable;
 import com.revolsys.util.Property;
 
 public class ArcGisRestServerFeatureIterator extends AbstractIterator<Record>
@@ -54,7 +52,7 @@ public class ArcGisRestServerFeatureIterator extends AbstractIterator<Record>
   public static Geometry parseMultiLineString(final GeometryFactory geometryFactory,
     final MapEx properties) {
     final List<LineString> lines = new ArrayList<>();
-    final List<List<List<Number>>> paths = properties.getValue("paths", Collections.emptyList());
+    final ListEx<List<List<Number>>> paths = properties.getList("paths");
     for (final List<List<Number>> points : paths) {
       final LineString lineString = geometryFactory.lineString(points);
       lines.add(lineString);
@@ -65,7 +63,7 @@ public class ArcGisRestServerFeatureIterator extends AbstractIterator<Record>
   public static Geometry parseMultiPoint(final GeometryFactory geometryFactory,
     final MapEx properties) {
     final List<Point> lines = new ArrayList<>();
-    final List<List<Number>> paths = properties.getValue("paths", Collections.emptyList());
+    final ListEx<List<Number>> paths = properties.getList("paths");
     for (final List<Number> pointCoordinates : paths) {
       final Point point = geometryFactory.point(pointCoordinates);
       lines.add(point);
@@ -77,7 +75,7 @@ public class ArcGisRestServerFeatureIterator extends AbstractIterator<Record>
     final MapEx properties) {
     final List<Polygon> polygons = new ArrayList<>();
     final List<LinearRing> rings = new ArrayList<>();
-    final List<List<List<Number>>> paths = properties.getValue("rings", Collections.emptyList());
+    final ListEx<List<List<Number>>> paths = properties.getValue("rings");
     for (final List<List<Number>> points : paths) {
       final LinearRing ring = geometryFactory.linearRing(points);
       if (ring.isClockwise()) {
@@ -192,7 +190,7 @@ public class ArcGisRestServerFeatureIterator extends AbstractIterator<Record>
 
   @Override
   protected void closeDo() {
-    FileUtil.closeSilent(this.parser);
+    BaseCloseable.closeSilent(this.parser);
     this.parser = null;
     this.geometryConverter = null;
     this.geometryFactory = null;
@@ -340,7 +338,7 @@ public class ArcGisRestServerFeatureIterator extends AbstractIterator<Record>
       this.resource = this.layer.getResource("query", this.queryParameters);
       try (
         BaseCloseable noCache = FileResponseCache.disable()) {
-        this.parser = new JsonParser(this.resource);
+        this.parser = new JsonParser(this.resource.newReader());
       }
       if (!this.parser.skipToAttribute("features")) {
         throw new NoSuchElementException();

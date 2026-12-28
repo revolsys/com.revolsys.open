@@ -1,18 +1,22 @@
 package com.revolsys.record.query;
 
-import org.jeometry.common.compare.CompareUtil;
-
 import com.revolsys.collection.map.MapEx;
+import com.revolsys.comparator.CompareUtil;
 
 public class GreaterThanEqual extends BinaryCondition {
 
   public GreaterThanEqual(final QueryValue left, final QueryValue right) {
-    super(left, ">=", right);
+    super(left, ">=", "ge", right);
   }
 
   @Override
   public GreaterThanEqual clone() {
     return (GreaterThanEqual)super.clone();
+  }
+
+  @Override
+  public GreaterThanEqual newCondition(final QueryValue left, final QueryValue right) {
+    return new GreaterThanEqual(left, right);
   }
 
   @Override

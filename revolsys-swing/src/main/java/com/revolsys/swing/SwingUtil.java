@@ -52,14 +52,13 @@ import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.text.JTextComponent;
 
-import org.jeometry.common.awt.WebColors;
-import org.jeometry.common.data.identifier.Identifier;
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.data.type.DataTypes;
-import org.jeometry.common.logging.Logs;
-
+import com.revolsys.awt.WebColors;
+import com.revolsys.data.identifier.Identifier;
+import com.revolsys.data.type.DataType;
+import com.revolsys.data.type.DataTypes;
 import com.revolsys.geometry.model.Geometry;
 import com.revolsys.io.FileUtil;
+import com.revolsys.logging.Logs;
 import com.revolsys.record.code.CodeTable;
 import com.revolsys.record.schema.FieldDefinition;
 import com.revolsys.record.schema.RecordDefinition;
@@ -78,6 +77,7 @@ import com.revolsys.swing.field.TextField;
 import com.revolsys.swing.menu.MenuFactory;
 import com.revolsys.swing.parallel.Invoke;
 import com.revolsys.swing.parallel.SwingUiExecutorService;
+import com.revolsys.util.BaseCloseable;
 import com.revolsys.util.CaseConverter;
 import com.revolsys.util.OS;
 import com.revolsys.util.PreferenceKey;
@@ -88,6 +88,8 @@ import com.revolsys.util.Strings;
 
 public interface SwingUtil {
   static final Font BOLD_FONT = new Font(Font.SANS_SERIF, Font.BOLD, 11);
+
+  SwingUiExecutorService EXECUTOR = new SwingUiExecutorService();
 
   static final Font FONT = new Font(Font.SANS_SERIF, Font.PLAIN, 11);
 
@@ -103,7 +105,8 @@ public interface SwingUtil {
     actionMap.put(actionKey, action);
     if (component instanceof JComboBox) {
       final JComboBox comboBox = (JComboBox)component;
-      final JComponent editorComponent = (JComponent)comboBox.getEditor().getEditorComponent();
+      final JComponent editorComponent = (JComponent)comboBox.getEditor()
+        .getEditorComponent();
       addAction(editorComponent, keyStroke, actionKey, runnable);
     }
   }
@@ -275,6 +278,15 @@ public interface SwingUtil {
     }
   }
 
+  static void fillScreen(final Window window) {
+    window.pack();
+    final Rectangle bounds = getScreenBounds();
+    final int width = bounds.width - 40;
+    final int height = bounds.height - 40;
+    window.setLocation(20, 20);
+    window.setSize(width, height);
+  }
+
   static Component getInvoker(final JMenuItem menuItem) {
     MenuContainer menuContainer = menuItem.getParent();
     while (menuContainer != null && !(menuContainer instanceof JPopupMenu)) {
@@ -330,7 +342,8 @@ public interface SwingUtil {
         final Rectangle bounds = config.getBounds();
         final Rectangle intersection = bounds.intersection(newBounds);
         if (intersection.getWidth() > 100 && intersection.getHeight() > 100) {
-          final Insets insets = Toolkit.getDefaultToolkit().getScreenInsets(config);
+          final Insets insets = Toolkit.getDefaultToolkit()
+            .getScreenInsets(config);
           return applyInsets(bounds, insets);
         } else if (firstBounds == null) {
           firstBounds = bounds;
@@ -340,14 +353,16 @@ public interface SwingUtil {
     final GraphicsDevice defaultScreenDevice = graphicsEnvironment.getDefaultScreenDevice();
     for (final GraphicsConfiguration config : defaultScreenDevice.getConfigurations()) {
       final Rectangle bounds = config.getBounds();
-      final Insets insets = Toolkit.getDefaultToolkit().getScreenInsets(config);
+      final Insets insets = Toolkit.getDefaultToolkit()
+        .getScreenInsets(config);
       return applyInsets(bounds, insets);
     }
     return firstBounds;
   }
 
   /**
-   * Get the screen rectangle in which the mouse is in. If the mouse is outside all bounds return the current screen.
+   * Get the screen rectangle in which the mouse is in. If the mouse is outside
+   * all bounds return the current screen.
    *
    * @param point
    * @return
@@ -361,7 +376,8 @@ public interface SwingUtil {
         final Rectangle bounds = config.getBounds();
 
         if (point != null && bounds.contains(point)) {
-          final Insets insets = Toolkit.getDefaultToolkit().getScreenInsets(config);
+          final Insets insets = Toolkit.getDefaultToolkit()
+            .getScreenInsets(config);
           return applyInsets(bounds, insets);
         } else if (firstBounds == null) {
           firstBounds = bounds;
@@ -371,7 +387,8 @@ public interface SwingUtil {
     final GraphicsDevice defaultScreenDevice = graphicsEnvironment.getDefaultScreenDevice();
     for (final GraphicsConfiguration config : defaultScreenDevice.getConfigurations()) {
       final Rectangle bounds = config.getBounds();
-      final Insets insets = Toolkit.getDefaultToolkit().getScreenInsets(config);
+      final Insets insets = Toolkit.getDefaultToolkit()
+        .getScreenInsets(config);
       return applyInsets(bounds, insets);
     }
     return firstBounds;
@@ -379,7 +396,8 @@ public interface SwingUtil {
 
   static int getTabIndex(final JTabbedPane tabs, final String title) {
     for (int i = 0; i < tabs.getTabCount(); i++) {
-      if (tabs.getTitleAt(i).equals(title)) {
+      if (tabs.getTitleAt(i)
+        .equals(title)) {
         return i;
       }
 
@@ -492,8 +510,10 @@ public interface SwingUtil {
   }
 
   /**
-   * Check to see if the event is for the left mouse button and the Alt key is pressed.
-   * Also allows the right mouse button with the control key down. This is so it can
+   * Check to see if the event is for the left mouse button and the Alt key is
+   * pressed.
+   * Also allows the right mouse button with the control key down. This is so it
+   * can
    * work via Citrix Receiver.
    *
    * @param event
@@ -576,14 +596,16 @@ public interface SwingUtil {
       final List<String> lines = new ArrayList<>();
       try {
 
-        process = Runtime.getRuntime().exec(cmdAttribs);
+        process = Runtime.getRuntime()
+          .exec(cmdAttribs);
         in = process.getInputStream();
         out = process.getOutputStream();
         err = process.getErrorStream();
         inr = new BufferedReader(FileUtil.newUtf8Reader(in));
         String line = inr.readLine();
         while (line != null) {
-          line = line.toLowerCase().trim();
+          line = line.toLowerCase()
+            .strip();
           lines.add(line);
           line = inr.readLine();
         }
@@ -597,10 +619,10 @@ public interface SwingUtil {
         }
       } catch (final Throwable e) {
       } finally {
-        FileUtil.closeSilent(in);
-        FileUtil.closeSilent(out);
-        FileUtil.closeSilent(err);
-        FileUtil.closeSilent(inr);
+        BaseCloseable.closeSilent(in);
+        BaseCloseable.closeSilent(out);
+        BaseCloseable.closeSilent(err);
+        BaseCloseable.closeSilent(inr);
         if (process != null) {
           process.destroy();
         }
@@ -628,14 +650,16 @@ public interface SwingUtil {
     } else {
       final ComboBox<Identifier> comboBox = CodeTableComboBoxModel.newComboBox(fieldName, codeTable,
         !required, idSuffix);
-      if (comboBox.getModel().getSize() > 0) {
+      if (comboBox.getModel()
+        .getSize() > 0) {
         comboBox.setSelectedIndex(0);
       }
       int longestLength = -1;
       for (final Identifier identifier : codeTable.getIdentifiers()) {
         int length = 0;
         if (idSuffix) {
-          length += identifier.toString().length() + 3;
+          length += identifier.toString()
+            .length() + 3;
         }
         final List<Object> values = codeTable.getValues(identifier);
         if (values != null && !values.isEmpty()) {
@@ -1002,7 +1026,8 @@ public interface SwingUtil {
   }
 
   /**
-   * Set the location of the window in relation to the top left of the screen the current window is on
+   * Set the location of the window in relation to the top left of the screen the
+   * current window is on
    *
    * @param window
    * @param x
@@ -1025,11 +1050,16 @@ public interface SwingUtil {
 
   static void setSize(final Window window, final int minusX, final int minusY) {
     final Toolkit toolkit = Toolkit.getDefaultToolkit();
+    final var gc = window.getGraphicsConfiguration();
     final Dimension screenSize = toolkit.getScreenSize();
-    final double screenWidth = screenSize.getWidth();
-    final double screenHeight = screenSize.getHeight();
-    final Dimension size = new Dimension((int)(screenWidth - minusX), (int)(screenHeight - minusY));
-    window.setBounds(minusX / 2, minusY / 2, size.width, size.height);
+    final Insets screenInsets = toolkit.getScreenInsets(gc);
+    final int screenWidth = screenSize.width - screenInsets.right - screenInsets.left;
+    final int screenHeight = screenSize.height - screenInsets.bottom - screenInsets.top;
+    final int width = screenWidth - minusX;
+    final int height = screenHeight - minusY;
+    final Dimension size = new Dimension(width, height);
+    window.setBounds(screenInsets.left + minusX / 2, screenInsets.top + minusY / 2, size.width,
+      size.height);
     window.setPreferredSize(size);
   }
 

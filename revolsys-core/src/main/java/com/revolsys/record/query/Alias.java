@@ -1,14 +1,12 @@
 package com.revolsys.record.query;
 
-import java.io.IOException;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
-
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.exception.Exceptions;
+import java.util.Map;
 
 import com.revolsys.collection.map.MapEx;
+import com.revolsys.data.type.DataType;
 import com.revolsys.record.schema.RecordDefinition;
 import com.revolsys.record.schema.RecordStore;
 
@@ -23,41 +21,31 @@ public class Alias implements QueryValue {
     this.alias = alias.toString();
   }
 
-  protected void appendAlias(final Appendable sql) {
-    try {
-      sql.append('"');
-      sql.append(this.alias);
-      sql.append('"');
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
-    }
+  protected void appendAlias(final SqlAppendable sql) {
+    sql.append('"');
+    sql.append(this.alias.replaceAll("\"", "\"\""));
+    sql.append('"');
   }
 
   @Override
-  public void appendDefaultSelect(final Query query, final RecordStore recordStore,
-    final Appendable sql) {
-    this.value.appendDefaultSelect(query, recordStore, sql);
-    try {
-      sql.append(" as ");
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
-    }
+  public void appendDefaultSelect(final QueryStatement statement, final RecordStore recordStore,
+    final SqlAppendable sql) {
+    this.value.appendSelect(statement, recordStore, sql);
+    sql.append(" as ");
     appendAlias(sql);
   }
 
   @Override
-  public void appendDefaultSql(final Query query, final RecordStore recordStore,
-    final Appendable sql) {
-    try {
-      sql.append(this.alias);
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
-    }
+  public void appendDefaultSql(final QueryStatement statement, final RecordStore recordStore,
+    final SqlAppendable sql) {
+    this.value.appendSql(statement, recordStore, sql);
+    sql.append(" as ");
+    appendAlias(sql);
   }
 
   @Override
-  public int appendParameters(final int index, final PreparedStatement statement) {
-    return index;
+  public int appendParameters(final int index, Map<String, Object> parameters, final PreparedStatement statement) {
+    return this.value.appendParameters(index, parameters, statement);
   }
 
   @Override
@@ -99,6 +87,10 @@ public class Alias implements QueryValue {
     return this.value.getStringValue(record);
   }
 
+  public QueryValue getValue() {
+    return this.value;
+  }
+
   @Override
   @SuppressWarnings("unchecked")
   public <V> V getValue(final MapEx record) {
@@ -110,19 +102,20 @@ public class Alias implements QueryValue {
   }
 
   @Override
-  public Object getValueFromResultSet(final RecordDefinition recordDefinition,
+  public Object getValueFromResultSet(final RecordDefinition recordDefinition, final int fieldIndex,
     final ResultSet resultSet, final ColumnIndexes indexes, final boolean internStrings)
     throws SQLException {
-    return this.value.getValueFromResultSet(recordDefinition, resultSet, indexes, internStrings);
+    return this.value.getValueFromResultSet(recordDefinition, fieldIndex, resultSet, indexes,
+      internStrings);
   }
 
   @Override
   public String toString() {
-    final StringBuilder sql = new StringBuilder();
-    this.value.appendDefaultSelect(null, null, sql);
+    final StringBuilderSqlAppendable sql = SqlAppendable.stringBuilder();
+    this.value.appendSelect(new Query(), null, sql);
     sql.append(" as ");
     appendAlias(sql);
-    return sql.toString();
+    return sql.toSqlString();
   }
 
 }

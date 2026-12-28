@@ -11,8 +11,9 @@ import javax.swing.SortOrder;
 
 import jakarta.annotation.PreDestroy;
 
-import org.jeometry.common.data.type.DataType;
+import jakarta.annotation.PreDestroy;
 
+import com.revolsys.data.type.DataType;
 import com.revolsys.geometry.model.Geometry;
 import com.revolsys.record.Record;
 import com.revolsys.record.comparator.RecordFieldComparator;

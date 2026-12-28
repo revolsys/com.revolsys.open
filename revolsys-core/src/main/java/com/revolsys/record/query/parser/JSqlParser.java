@@ -7,8 +7,7 @@ import java.util.Map;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 
-import org.jeometry.common.exception.Exceptions;
-
+import com.revolsys.exception.Exceptions;
 import com.revolsys.record.code.CodeTable;
 import com.revolsys.record.query.Add;
 import com.revolsys.record.query.And;
@@ -257,8 +256,8 @@ public class JSqlParser extends AbstractSqlParser {
     final var expressions = function.getParameters();
     final List<QueryValue> parameters = new ArrayList<>();
     if (expressions != null) {
-      for (final Object parameter : expressions) {
-        final QueryValue parameterVaue = convertExpression((Expression)parameter);
+      for (final var parameter : expressions) {
+        final QueryValue parameterVaue = convertExpression(parameter);
         parameters.add(parameterVaue);
       }
     }
@@ -269,7 +268,13 @@ public class JSqlParser extends AbstractSqlParser {
     final InExpression inExpression = (InExpression)expression;
     final Expression leftExpression = inExpression.getLeftExpression();
     final QueryValue leftValue = convertExpression(leftExpression);
-    final var collectionValue = convertExpression(inExpression.getRightExpression());
+    final ExpressionList expressions = (ExpressionList)inExpression.getRightItemsList();
+    final ArrayList<Object> values = new ArrayList<>();
+    for (final Expression subExpression : expressions.getExpressions()) {
+      final QueryValue subCondition = convertExpression(subExpression);
+      values.add(subCondition);
+    }
+    final CollectionValue collectionValue = new CollectionValue(values);
     final In in = new In(leftValue, collectionValue);
     if (inExpression.isNot()) {
       return Q.not(in);

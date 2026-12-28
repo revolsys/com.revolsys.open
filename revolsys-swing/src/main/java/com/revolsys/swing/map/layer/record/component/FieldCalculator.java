@@ -22,10 +22,10 @@ import javax.swing.text.BadLocationException;
 import javax.swing.text.Document;
 
 import org.jdesktop.swingx.VerticalLayout;
-import org.jeometry.common.awt.WebColors;
-import org.jeometry.common.data.identifier.Identifier;
-import org.jeometry.common.exception.Exceptions;
 
+import com.revolsys.awt.WebColors;
+import com.revolsys.data.identifier.Identifier;
+import com.revolsys.exception.Exceptions;
 import com.revolsys.record.ArrayRecord;
 import com.revolsys.record.Record;
 import com.revolsys.record.code.CodeTable;
@@ -155,9 +155,7 @@ public class FieldCalculator extends AbstractUpdateField implements DocumentList
     final AbstractRecordLayer layer = getLayer();
     final List<String> fieldNames = layer.getFieldNames();
     final ComboBox<String> fieldNamesField = ComboBox.newComboBox("fieldNames", fieldNames,
-      (final Object name) -> {
-        return layer.getFieldTitle((String)name);
-      });
+      (final Object name) -> layer.getFieldTitle((String)name));
     toolBar.addComponent("fieldName", fieldNamesField);
     toolBar.add(fieldNamesField);
     fieldNamesField.setMaximumSize(new Dimension(250, 30));

@@ -2,11 +2,12 @@ package com.revolsys.record.query.functions;
 
 import java.util.List;
 
+import com.revolsys.collection.list.Lists;
 import com.revolsys.geometry.model.BoundingBox;
 import com.revolsys.geometry.model.BoundingBoxProxy;
 import com.revolsys.geometry.model.Geometry;
 import com.revolsys.geometry.model.GeometryFactory;
-import com.revolsys.jdbc.field.JdbcFieldDefinitions;
+import com.revolsys.record.query.BinaryCondition;
 import com.revolsys.record.query.Column;
 import com.revolsys.record.query.ColumnReference;
 import com.revolsys.record.query.Query;
@@ -16,6 +17,20 @@ import com.revolsys.record.schema.FieldDefinition;
 import com.revolsys.record.schema.RecordDefinition;
 
 public class F {
+
+  public static SimpleFunction arrayAgg(final QueryValue value) {
+    return new SimpleFunction("array_agg", value);
+  }
+
+  public static BinaryCondition containsAllKeys(final QueryValue left, final QueryValue right) {
+    return new BinaryCondition(left, "?&", right);
+  }
+
+  public static BinaryCondition containsAnyKeys(final QueryValue left, final QueryValue right) {
+    // ?| is escaped to ??| as ? is a placeholder
+    return new BinaryCondition(left, "??|", right);
+  }
+
   public static WithinDistance dWithin(final FieldDefinition field, final Geometry geometry,
     final double distance) {
     final Value geometryValue = Value.newValue(field, geometry);
@@ -54,11 +69,12 @@ public class F {
     final ColumnReference field = (ColumnReference)left;
     if (right instanceof Value) {
       final Value value = (Value)right;
-      final String text = value.getValue().toString();
+      final String text = value.getValue()
+        .toString();
       final FieldDefinition fieldDefinition = field.getFieldDefinition();
       final GeometryFactory geometryFactory = fieldDefinition.getGeometryFactory();
       final Geometry geometry = geometryFactory.geometry(text);
-      right = new Value(JdbcFieldDefinitions.FIELD_UNKNOWN, geometry, true);
+      right = Value.newValue(fieldDefinition, geometry);
     } else if (right instanceof Column) {
       final Column value = (Column)right;
       final String text = value.getName();
@@ -66,7 +82,7 @@ public class F {
         final FieldDefinition fieldDefinition = field.getFieldDefinition();
         final GeometryFactory geometryFactory = fieldDefinition.getGeometryFactory();
         final Geometry geometry = geometryFactory.geometry(text);
-        right = new Value(JdbcFieldDefinitions.FIELD_UNKNOWN, geometry, true);
+        right = Value.newValue(fieldDefinition, geometry);
       } else {
         throw new IllegalArgumentException(
           "geo.intersections second argument must be a geometry: " + right);
@@ -99,8 +115,30 @@ public class F {
     return condition;
   }
 
+  public static SimpleFunction function(final String name, final QueryValue... args) {
+    return new SimpleFunction(name, args);
+  }
+
+  public static FunctionMultiArgs greatest(final QueryValue... arguments) {
+    return new FunctionMultiArgs("GREATEST", Lists.newArray(arguments));
+  }
+
+  public static FunctionMultiArgs greatest(final QueryValue value1, final QueryValue value2) {
+    return new FunctionMultiArgs("GREATEST", Lists.newArray(value1, value2));
+  }
+
   public static Lower lower(final QueryValue value) {
     return new Lower(value);
+  }
+
+  public static Max max(final String name) {
+    final Column column = new Column(name);
+    return new Max(column);
+  }
+
+  public static Min min(final String name) {
+    final Column column = new Column(name);
+    return new Min(column);
   }
 
   public static RegexpReplace regexpReplace(final QueryValue value, final String pattern,
@@ -113,7 +151,7 @@ public class F {
     return new RegexpReplace(value, pattern, replace, flags);
   }
 
-  public static ToChar toChar(final ColumnReference column, final String format) {
+  public static ToChar toChar(final QueryValue column, final String format) {
     return new ToChar(column, format);
   }
 

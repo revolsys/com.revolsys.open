@@ -1,13 +1,8 @@
 package com.revolsys.gis.esri.gdb.file;
 
-import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.BiFunction;
-
-import org.jeometry.common.exception.Exceptions;
-import org.jeometry.common.io.PathName;
-import org.jeometry.common.logging.Logs;
 
 import com.revolsys.geometry.model.ClockDirection;
 import com.revolsys.gis.esri.gdb.file.capi.FileGdbDomainCodeTable;
@@ -26,6 +21,8 @@ import com.revolsys.gis.esri.gdb.file.capi.type.OidFieldDefinition;
 import com.revolsys.gis.esri.gdb.file.capi.type.ShortFieldDefinition;
 import com.revolsys.gis.esri.gdb.file.capi.type.StringFieldDefinition;
 import com.revolsys.gis.esri.gdb.file.capi.type.XmlFieldDefinition;
+import com.revolsys.io.PathName;
+import com.revolsys.logging.Logs;
 import com.revolsys.record.code.CodeTable;
 import com.revolsys.record.io.format.esri.gdb.xml.EsriGeodatabaseXmlConstants;
 import com.revolsys.record.io.format.esri.gdb.xml.model.DEFeatureClass;
@@ -38,7 +35,8 @@ import com.revolsys.record.io.format.esri.gdb.xml.model.enums.FieldType;
 import com.revolsys.record.io.format.xml.XmlProcessor;
 import com.revolsys.record.property.AreaFieldName;
 import com.revolsys.record.property.LengthFieldName;
-import com.revolsys.record.query.Query;
+import com.revolsys.record.query.QueryStatement;
+import com.revolsys.record.query.SqlAppendable;
 import com.revolsys.record.schema.RecordDefinitionImpl;
 import com.revolsys.record.schema.RecordStore;
 
@@ -193,20 +191,16 @@ public class FileGdbRecordDefinition extends RecordDefinitionImpl {
   }
 
   @Override
-  public void appendSelectAll(final Query query, final Appendable sql) {
-    try {
-      boolean first = true;
-      for (final Field field : this.deTable.getFields()) {
-        final String name = field.getName();
-        if (first) {
-          first = false;
-        } else {
-          sql.append(", ");
-        }
-        sql.append(name);
+  public void appendSelectAll(final QueryStatement statement, final SqlAppendable sql) {
+    boolean first = true;
+    for (final Field field : this.deTable.getFields()) {
+      final String name = field.getName();
+      if (first) {
+        first = false;
+      } else {
+        sql.append(", ");
       }
-    } catch (final IOException e) {
-      Exceptions.throwUncheckedException(e);
+      sql.append(name);
     }
   }
 
@@ -234,7 +228,7 @@ public class FileGdbRecordDefinition extends RecordDefinitionImpl {
     return (T)this.deTable;
   }
 
-  public TableReference getGdbTableReference() {
+  TableReference getEsriTableReference() {
     return this.tableReference;
   }
 

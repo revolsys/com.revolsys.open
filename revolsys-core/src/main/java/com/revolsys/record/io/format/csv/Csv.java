@@ -3,17 +3,15 @@ package com.revolsys.record.io.format.csv;
 import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.io.OutputStreamWriter;
 import java.io.StringWriter;
 import java.io.Writer;
 import java.nio.charset.Charset;
 import java.util.Collection;
 import java.util.Map;
 
-import org.jeometry.common.data.type.DataTypes;
-import org.jeometry.common.exception.Exceptions;
-
 import com.revolsys.collection.map.MapEx;
+import com.revolsys.data.type.DataTypes;
+import com.revolsys.exception.Exceptions;
 import com.revolsys.io.FileUtil;
 import com.revolsys.io.map.IteratorMapReader;
 import com.revolsys.io.map.MapReader;
@@ -22,6 +20,7 @@ import com.revolsys.io.map.MapWriterFactory;
 import com.revolsys.record.Record;
 import com.revolsys.record.RecordFactory;
 import com.revolsys.record.io.AbstractRecordIoFactory;
+import com.revolsys.record.io.BufferedWriterEx;
 import com.revolsys.record.io.RecordReader;
 import com.revolsys.record.io.RecordWriter;
 import com.revolsys.record.io.RecordWriterFactory;
@@ -95,7 +94,7 @@ public class Csv extends AbstractRecordIoFactory implements RecordWriterFactory,
       final CsvMapIterator iterator = new CsvMapIterator(resource, FIELD_SEPARATOR);
       return new IteratorMapReader(iterator);
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -118,8 +117,10 @@ public class Csv extends AbstractRecordIoFactory implements RecordWriterFactory,
     return new CsvRecordWriter(recordDefinition, resource, Csv.FIELD_SEPARATOR, true, true);
   }
 
+  @Override
   public CsvRecordWriter newRecordWriter(final RecordDefinitionProxy recordDefinition,
-    final Writer writer) {
+    Writer writer) {
+    writer = BufferedWriterEx.forWriter(writer);
     return new CsvRecordWriter(recordDefinition, writer, Csv.FIELD_SEPARATOR, true, true);
   }
 
@@ -127,7 +128,7 @@ public class Csv extends AbstractRecordIoFactory implements RecordWriterFactory,
   public RecordWriter newRecordWriter(final String baseName,
     final RecordDefinitionProxy recordDefinition, final OutputStream outputStream,
     final Charset charset) {
-    final OutputStreamWriter writer = new OutputStreamWriter(outputStream, charset);
+    final var writer = BufferedWriterEx.forStream(outputStream, charset);
 
     return new CsvRecordWriter(recordDefinition, writer, Csv.FIELD_SEPARATOR, true, true);
   }

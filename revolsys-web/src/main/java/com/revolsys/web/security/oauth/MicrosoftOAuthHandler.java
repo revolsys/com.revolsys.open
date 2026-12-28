@@ -5,20 +5,20 @@ import java.net.URISyntaxException;
 import java.security.Principal;
 import java.util.function.Function;
 
-import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
-
 import org.apache.hc.core5.http.io.support.ClassicRequestBuilder;
-import org.jeometry.common.logging.Logs;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.revolsys.logging.Logs;
 import com.revolsys.net.http.exception.AuthenticationException;
 import com.revolsys.net.oauth.OpenIdBearerToken;
 import com.revolsys.net.oauth.OpenIdConnectClient;
 import com.revolsys.util.Property;
 import com.revolsys.web.HttpServletUtils;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 
 public class MicrosoftOAuthHandler {
 

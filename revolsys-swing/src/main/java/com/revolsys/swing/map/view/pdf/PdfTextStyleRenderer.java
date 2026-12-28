@@ -162,9 +162,8 @@ public class PdfTextStyleRenderer extends TextStyleViewRenderer {
                 // RoundRectangle2D.Double(
                 // bounds.getX() - 3, bounds.getY() - 1, width + 6, height + 2,
                 // cornerSize, cornerSize);
-                contentStream.addRect((float)bounds.getX() - 3, (float)bounds.getY() - 1,
+                contentStream.fillRect((float)bounds.getX() - 3, (float)bounds.getY() - 1,
                   (float)width + 6, (float)height + 2);
-                contentStream.fill();
               }
               contentStream.setNonStrokingColor(this.style.getTextFill());
 

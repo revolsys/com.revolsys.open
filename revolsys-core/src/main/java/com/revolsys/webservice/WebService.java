@@ -2,10 +2,9 @@ package com.revolsys.webservice;
 
 import java.util.List;
 
-import org.jeometry.common.io.PathName;
-
 import com.revolsys.collection.Parent;
-import com.revolsys.io.map.MapSerializer;
+import com.revolsys.io.MapSerializer;
+import com.revolsys.io.PathName;
 import com.revolsys.properties.ObjectWithProperties;
 import com.revolsys.spring.resource.UrlResource;
 

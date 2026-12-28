@@ -6,17 +6,16 @@ import java.util.function.Predicate;
 
 import javax.swing.Icon;
 
-import org.jeometry.common.logging.Logs;
-
+import com.revolsys.collection.json.JsonObject;
 import com.revolsys.collection.list.Lists;
 import com.revolsys.collection.map.MapEx;
 import com.revolsys.geometry.model.BoundingBox;
 import com.revolsys.geometry.model.Geometry;
 import com.revolsys.geometry.model.impl.PointDoubleXYOrientation;
 import com.revolsys.io.map.MapObjectFactory;
+import com.revolsys.logging.Logs;
 import com.revolsys.predicate.Predicates;
 import com.revolsys.record.filter.MultipleAttributeValuesFilter;
-import com.revolsys.record.io.format.json.JsonObject;
 import com.revolsys.record.schema.RecordDefinition;
 import com.revolsys.record.schema.RecordDefinitionProxy;
 import com.revolsys.swing.map.layer.AbstractLayer;
@@ -35,7 +34,7 @@ public abstract class AbstractRecordLayerRenderer extends AbstractLayerRenderer<
   implements RecordDefinitionProxy {
 
   static {
-    MenuFactory.addMenuInitializer(AbstractRecordLayerRenderer.class, (menu) -> {
+    MenuFactory.addMenuInitializer(AbstractRecordLayerRenderer.class, menu -> {
       menu.addMenuItem("layer", -1, "View/Edit Style", "palette",
         ((Predicate<AbstractRecordLayerRenderer>)AbstractRecordLayerRenderer::isEditing).negate(),
         AbstractRecordLayerRenderer::showProperties, false);
@@ -199,9 +198,7 @@ public abstract class AbstractRecordLayerRenderer extends AbstractLayerRenderer<
       List<LayerRecord> records = layer.getRecordsBackground(view.getCacheBoundingBox(),
         boundingBox);
       if (!view.isShowHiddenRecords()) {
-        final Predicate<LayerRecord> filter = record -> {
-          return !layer.isHidden(record);
-        };
+        final Predicate<LayerRecord> filter = record -> !layer.isHidden(record);
         records = Lists.filter(view, records, filter);
       }
       renderRecords(view, layer, records);
@@ -214,9 +211,7 @@ public abstract class AbstractRecordLayerRenderer extends AbstractLayerRenderer<
   public final void renderSelectedRecords(final ViewRenderer view, final AbstractRecordLayer layer,
     List<LayerRecord> records) {
     if (layer.hasGeometryField()) {
-      records = Lists.filter(view, records, record -> {
-        return !layer.isDeleted(record);
-      });
+      records = Lists.filter(view, records, record -> !layer.isDeleted(record));
       renderSelectedRecordsDo(view, layer, records);
     }
   }
@@ -291,7 +286,7 @@ public abstract class AbstractRecordLayerRenderer extends AbstractLayerRenderer<
 
   protected void wrap(final AbstractLayer layer, final AbstractMultipleRecordLayerRenderer parent,
     final AbstractMultipleRecordLayerRenderer newRenderer) {
-    newRenderer.addRenderer(this.clone());
+    newRenderer.addRenderer(clone());
     replace(layer, parent, newRenderer);
   }
 

@@ -4,8 +4,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 
-import org.jeometry.common.data.identifier.SingleIdentifier;
-
+import com.revolsys.data.identifier.SingleIdentifier;
 import com.revolsys.record.schema.FieldDefinition;
 import com.revolsys.record.schema.RecordDefinition;
 import com.revolsys.util.Property;
@@ -161,7 +160,8 @@ public class ArrayRecord extends BaseRecord {
     final Object newValue = fieldDefinition.toFieldValue(getState(), value);
     final int index = fieldDefinition.getIndex();
     final Object oldValue = getValueInternal(index);
-    if (!isInitializing() && !fieldDefinition.equals(oldValue, newValue)) {
+    if (!isInitializing() && !fieldDefinition.equals(oldValue, newValue)
+      && !fieldDefinition.isGenerated()) {
       updated = true;
       updateState();
     }

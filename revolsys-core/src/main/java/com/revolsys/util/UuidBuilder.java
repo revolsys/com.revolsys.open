@@ -4,9 +4,9 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.UUID;
 
-import org.jeometry.common.data.identifier.Identifier;
-import org.jeometry.common.data.identifier.UuidIdentifier;
-import org.jeometry.common.data.type.DataTypes;
+import com.revolsys.data.identifier.Identifier;
+import com.revolsys.data.identifier.UuidIdentifier;
+import com.revolsys.number.Doubles;
 
 public class UuidBuilder {
 
@@ -33,14 +33,32 @@ public class UuidBuilder {
     return this;
   }
 
+  public UuidBuilder append(final Iterable<String> values) {
+    if (values != null) {
+      boolean first = true;
+      for (final var string : values) {
+        if (first) {
+          first = false;
+        } else {
+          separator();
+        }
+        append(string);
+      }
+    }
+    return this;
+  }
+
   public UuidBuilder append(final Object value) {
     if (value == null) {
       append("null");
-    } else if (value instanceof String) {
-      append((String)value);
-    } else if (value != null) {
-      final String string = DataTypes.toString(value);
+    } else if (value instanceof final String string) {
       append(string);
+    } else if (value instanceof final Float number) {
+      append(Doubles.toString(number));
+    } else if (value instanceof final Double number) {
+      append(Doubles.toString(number));
+    } else if (value != null) {
+      append(value.toString());
     }
     return this;
   }
@@ -54,13 +72,17 @@ public class UuidBuilder {
   }
 
   public UUID build() {
-    final byte[] digest = this.digester.digest();
+    final byte[] digest = digest();
     return UuidNamespace.toUuid(this.type, digest);
   }
 
   public UuidIdentifier buildIdentifier() {
     final UUID uuid = build();
     return Identifier.newIdentifier(uuid);
+  }
+
+  public byte[] digest() {
+    return this.digester.digest();
   }
 
   public Identifier newStringIdentifier() {

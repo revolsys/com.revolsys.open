@@ -3,7 +3,7 @@ package com.revolsys.io;
 import java.io.IOException;
 import java.io.Reader;
 
-import org.jeometry.common.exception.Exceptions;
+import com.revolsys.exception.Exceptions;
 
 public interface Readers {
   static double readDouble(final Reader reader) throws IOException {
@@ -171,7 +171,7 @@ public interface Readers {
       }
       return string.toString();
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 }

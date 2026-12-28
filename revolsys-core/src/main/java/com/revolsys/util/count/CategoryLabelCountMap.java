@@ -14,11 +14,10 @@ import java.util.TreeSet;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 
-import org.jeometry.common.data.type.DataTypes;
-import org.jeometry.common.io.PathNameProxy;
-
+import com.revolsys.collection.json.JsonObject;
+import com.revolsys.data.type.DataTypes;
+import com.revolsys.io.PathNameProxy;
 import com.revolsys.record.io.RecordWriter;
-import com.revolsys.record.io.format.json.JsonObject;
 import com.revolsys.record.io.format.tsv.Tsv;
 import com.revolsys.record.io.format.tsv.TsvWriter;
 import com.revolsys.record.schema.RecordDefinition;
@@ -67,7 +66,7 @@ public class CategoryLabelCountMap implements Emptyable {
   }
 
   public void addCount(final CharSequence category, final PathNameProxy pathNameProxy,
-    final long count) {
+      final long count) {
     final LabelCounters labelCountMap = getLabelCountMap(category);
     labelCountMap.addCount(pathNameProxy, count);
   }
@@ -132,16 +131,6 @@ public class CategoryLabelCountMap implements Emptyable {
     }
   }
 
-  public long getCount(final CharSequence category, final CharSequence label,
-    final long defaultValue) {
-    final Long count = getCount(category, label);
-    if (count == null) {
-      return defaultValue;
-    } else {
-      return count;
-    }
-  }
-
   public synchronized String getCountsText() {
     final StringBuilder sb = new StringBuilder();
     addCountsText(sb);
@@ -180,7 +169,7 @@ public class CategoryLabelCountMap implements Emptyable {
   }
 
   public synchronized void setLabelCounters(final CharSequence category,
-    final LabelCounters labelCountMap) {
+      final LabelCounters labelCountMap) {
     if (category != null) {
       final String categoryName = Strings.toString(" ", this.prefix, category);
       labelCountMap.setLogCounts(this.logCounts);
@@ -209,11 +198,13 @@ public class CategoryLabelCountMap implements Emptyable {
       return JsonObject.EMPTY;
     } else {
       final JsonObject json = JsonObject.tree();
-      for (final Entry<String, LabelCounters> entry : this.labelCountMapByCategory.entrySet()) {
-        final String label = entry.getKey();
-        final LabelCounters counter = entry.getValue();
-        json.add(label, counter.toJson());
+      for (final var label : getCategories()) {
+        final var counts = getLabelCountMap(label);
+        if (counts != null) {
+          json.add(label, counts.toJson());
+        }
       }
+      json.removeEmptyProperties();
       return json;
     }
   }
@@ -230,7 +221,7 @@ public class CategoryLabelCountMap implements Emptyable {
 
   public void toTsv(final Writer out, final String... titles) {
     try (
-      TsvWriter tsv = Tsv.plainWriter(out)) {
+        TsvWriter tsv = Tsv.plainWriter(out)) {
       tsv.write(Arrays.asList(titles));
       long total = 0;
       for (final Entry<String, LabelCounters> entry : this.labelCountMapByCategory.entrySet()) {
@@ -251,7 +242,7 @@ public class CategoryLabelCountMap implements Emptyable {
   }
 
   public void writeCounts(final Object target, final String labelTitle,
-    final Iterable<String> categoryNames) {
+      final Iterable<String> categoryNames) {
     final RecordDefinitionBuilder recordDefinitionBuilder = new RecordDefinitionBuilder("Counts");
     recordDefinitionBuilder.addField(labelTitle, DataTypes.STRING, 50);
     final Set<String> allLabels = new TreeSet<>();
@@ -267,7 +258,7 @@ public class CategoryLabelCountMap implements Emptyable {
     }
     final RecordDefinition recordDefinition = recordDefinitionBuilder.getRecordDefinition();
     try (
-      RecordWriter recordWriter = RecordWriter.newRecordWriter(recordDefinition, target)) {
+        RecordWriter recordWriter = RecordWriter.newRecordWriter(recordDefinition, target)) {
       final List<Object> row = new ArrayList<>(matchedCategoryNames.size() + 1);
       for (final String label : allLabels) {
         row.clear();

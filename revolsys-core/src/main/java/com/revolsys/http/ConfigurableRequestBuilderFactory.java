@@ -9,7 +9,7 @@ import org.apache.hc.core5.http.message.BasicHeader;
 
 import com.revolsys.net.http.apache5.SimpleNameValuePair;
 
-public class ConfigurableRequestBuilderFactory extends ApacheHttpRequestBuilderFactory {
+public class ConfigurableRequestBuilderFactory extends HttpRequestBuilderFactory {
 
   private final List<Header> headers = new ArrayList<>();
 
@@ -45,11 +45,7 @@ public class ConfigurableRequestBuilderFactory extends ApacheHttpRequestBuilderF
   }
 
   @Override
-  public ApacheHttpRequestBuilder newRequestBuilder() {
-    return new ConfigurableRequestBuilder(this);
-  }
-
-  public void preBuild(final ConfigurableRequestBuilder requestBuilder) {
+  public void preBuild(final HttpRequestBuilder requestBuilder) {
     for (final Header header : this.headers) {
       requestBuilder.addHeader(header);
     }

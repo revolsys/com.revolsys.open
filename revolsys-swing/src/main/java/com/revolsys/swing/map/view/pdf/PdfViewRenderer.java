@@ -24,15 +24,15 @@ import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.PDPageContentStream;
 import org.apache.pdfbox.pdmodel.font.PDFont;
 import org.apache.pdfbox.pdmodel.font.PDType1Font;
-import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
+import org.apache.pdfbox.pdmodel.font.Standard14Fonts.FontName;
 import org.apache.pdfbox.pdmodel.graphics.image.LosslessFactory;
 import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import org.apache.pdfbox.pdmodel.graphics.optionalcontent.PDOptionalContentGroup;
 import org.apache.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState;
 import org.apache.pdfbox.util.Matrix;
-import org.jeometry.common.exception.Exceptions;
 import org.w3c.dom.Document;
 
+import com.revolsys.exception.Exceptions;
 import com.revolsys.geometry.model.BoundingBox;
 import com.revolsys.geometry.model.Geometry;
 import com.revolsys.geometry.model.GeometryFactory;
@@ -40,7 +40,6 @@ import com.revolsys.geometry.model.LineString;
 import com.revolsys.geometry.model.LinearRing;
 import com.revolsys.geometry.model.Polygon;
 import com.revolsys.geometry.model.impl.PointDoubleXYOrientation;
-import com.revolsys.io.BaseCloseable;
 import com.revolsys.raster.GeoreferencedImage;
 import com.revolsys.record.Record;
 import com.revolsys.swing.map.layer.Layer;
@@ -60,6 +59,7 @@ import com.revolsys.swing.map.layer.record.style.marker.SvgMarker;
 import com.revolsys.swing.map.layer.record.style.marker.TextMarker;
 import com.revolsys.swing.map.view.TextStyleViewRenderer;
 import com.revolsys.swing.map.view.ViewRenderer;
+import com.revolsys.util.BaseCloseable;
 import com.revolsys.util.Property;
 
 import tech.units.indriya.quantity.Quantities;
@@ -67,7 +67,6 @@ import tech.units.indriya.quantity.Quantities;
 public class PdfViewRenderer extends ViewRenderer {
 
   private abstract class PdfMarkerRenderer extends AbstractMarkerRenderer {
-
     protected Matrix matrix = new Matrix();
 
     private final double minX;
@@ -105,7 +104,7 @@ public class PdfViewRenderer extends ViewRenderer {
 
         contentStream.restoreGraphicsState();
       } catch (final IOException e) {
-        throw Exceptions.wrap(e);
+        throw Exceptions.toRuntimeException(e);
       }
     }
 
@@ -217,7 +216,7 @@ public class PdfViewRenderer extends ViewRenderer {
           this.pdfImage = LosslessFactory.createFromImage(PdfViewRenderer.this.document,
             bufferedImage);
         } catch (final IOException e) {
-          throw Exceptions.wrap(e);
+          throw Exceptions.toRuntimeException(e);
         }
       }
     }
@@ -228,7 +227,7 @@ public class PdfViewRenderer extends ViewRenderer {
         try {
           PdfViewRenderer.this.contentStream.drawImage(this.pdfImage, 0f, 0f);
         } catch (final IOException e) {
-          throw Exceptions.wrap(e);
+          throw Exceptions.toRuntimeException(e);
         }
       }
     }
@@ -318,7 +317,7 @@ public class PdfViewRenderer extends ViewRenderer {
       try {
         PdfViewRenderer.this.contentStream.restoreGraphicsState();
       } catch (final IOException e) {
-        throw Exceptions.wrap(e);
+        throw Exceptions.toRuntimeException(e);
       }
     }
 
@@ -351,7 +350,7 @@ public class PdfViewRenderer extends ViewRenderer {
         contentStream.setNonStrokingColor(style.getMarkerFill());
         return this;
       } catch (final IOException e) {
-        throw Exceptions.wrap(e);
+        throw Exceptions.toRuntimeException(e);
       }
     }
   }
@@ -482,7 +481,7 @@ public class PdfViewRenderer extends ViewRenderer {
 
         contentStream.restoreGraphicsState();
       } catch (final IOException e) {
-        throw Exceptions.wrap(e);
+        throw Exceptions.toRuntimeException(e);
       }
     }
 
@@ -539,7 +538,7 @@ public class PdfViewRenderer extends ViewRenderer {
             }
 
           } catch (final IOException e) {
-            throw Exceptions.wrap(e);
+            throw Exceptions.toRuntimeException(e);
           }
         }, viewBoundingBox, viewWidth, viewHeight, useTransform);
       }
@@ -594,7 +593,7 @@ public class PdfViewRenderer extends ViewRenderer {
         }
         contentStream.restoreGraphicsState();
       } catch (final IOException e) {
-        throw Exceptions.wrap(e);
+        throw Exceptions.toRuntimeException(e);
       }
     }
   }
@@ -646,10 +645,10 @@ public class PdfViewRenderer extends ViewRenderer {
             // style.setTextStyle(viewport, graphics);
 
             final Quantity<Length> textDx = style.getTextDx();
-            float dx = (float)this.toDisplayValue(textDx);
+            float dx = (float)toDisplayValue(textDx);
 
             final Quantity<Length> textDy = style.getTextDy();
-            float dy = (float)this.toDisplayValue(textDy);
+            float dy = (float)toDisplayValue(textDy);
             final Font font = style.getFont(this);
             final FontMetrics fontMetrics = this.canvas.getFontMetrics(font);
 
@@ -757,7 +756,7 @@ public class PdfViewRenderer extends ViewRenderer {
               contentStream.setNonStrokingColor(style.getTextFill());
 
               contentStream.beginText();
-              final PDFont pdfFont = new PDType1Font(Standard14Fonts.FontName.HELVETICA);
+              final PDFont pdfFont = PDType1Font.HELVETICA;
 
               contentStream.setFont(pdfFont, font.getSize2D());
               contentStream.setTextMatrix(transform);
@@ -874,7 +873,7 @@ public class PdfViewRenderer extends ViewRenderer {
         this.contentStream.endMarkedContent();
       }
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 

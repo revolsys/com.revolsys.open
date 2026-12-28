@@ -17,7 +17,7 @@ public enum ImagerySet implements TileLevelSet {
   OrdnanceSurvey(23), //
   Road(20);
 
-  private int maxLevelOfDetail;
+  private final int maxLevelOfDetail;
 
   private final List<BingTileLevel> levels = new ArrayList<>();
 

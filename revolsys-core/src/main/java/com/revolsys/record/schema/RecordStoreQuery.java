@@ -6,90 +6,71 @@ import java.util.function.Supplier;
 import com.revolsys.record.ChangeTrackRecord;
 import com.revolsys.record.Record;
 import com.revolsys.record.io.RecordReader;
-import com.revolsys.record.query.InsertUpdateAction;
 import com.revolsys.record.query.Query;
-import com.revolsys.transaction.Transaction;
-import com.revolsys.transaction.TransactionOption;
-import com.revolsys.transaction.TransactionOptions;
-import com.revolsys.transaction.TransactionRecordReader;
+import com.revolsys.record.query.StringBuilderSqlAppendable;
+import com.revolsys.record.query.TableReferenceProxy;
+import com.revolsys.transaction.TransactionBuilder;
 
 public class RecordStoreQuery extends Query {
 
-  private final RecordStore recordStore;
-
   public RecordStoreQuery(final RecordStore recordStore) {
-    this.recordStore = recordStore;
+    super(recordStore);
+  }
+
+  public RecordStoreQuery(final RecordStore recordStore, final TableReferenceProxy table) {
+    super(recordStore, table);
   }
 
   @Override
   public int deleteRecords() {
-    try (
-      Transaction transaction = this.recordStore.newTransaction(TransactionOptions.REQUIRED)) {
-      return this.recordStore.deleteRecords(this);
-    }
+    return transactionCall(() -> getRecordStore().deleteRecords(this));
+  }
+
+  @Override
+  public boolean exists() {
+    return getRecordStore().exists(this);
   }
 
   @SuppressWarnings("unchecked")
   @Override
   public <R extends Record> R getRecord() {
-    return (R)this.recordStore.getRecord(this);
+    return transactionCall(() -> (R)getRecordStore().getRecord(this));
   }
 
   @Override
   public long getRecordCount() {
-    return this.recordStore.getRecordCount(this);
+    return transactionCall(() -> getRecordStore().getRecordCount(this));
   }
 
   @Override
   public RecordReader getRecordReader() {
-    final Transaction transaction = this.recordStore.newTransaction(TransactionOptions.REQUIRED);
-    final RecordReader reader = this.recordStore.getRecords(this);
-    return new TransactionRecordReader(reader, transaction);
-  }
-
-  @Override
-  public RecordReader getRecordReader(Transaction transaction) {
-    if (transaction == null) {
-      transaction = this.recordStore.newTransaction(TransactionOptions.REQUIRED);
-    }
-    final RecordReader reader = this.recordStore.getRecords(this);
-    return new TransactionRecordReader(reader, transaction);
-  }
-
-  @Override
-  public Record insertOrUpdateRecord(final InsertUpdateAction action) {
-    return this.recordStore.insertOrUpdateRecord(this, action);
-
-  }
-
-  @Override
-  public Record insertOrUpdateRecord(final Supplier<Record> newRecordSupplier,
-    final Consumer<Record> updateAction) {
-    return this.recordStore.insertOrUpdateRecord(this, newRecordSupplier, updateAction);
+    return getRecordStore().getRecords(this);
   }
 
   @Override
   public Record insertRecord(final Supplier<Record> newRecordSupplier) {
-    return this.recordStore.insertRecord(this, newRecordSupplier);
+    return transactionCall(() -> getRecordStore().insertRecord(this, newRecordSupplier));
   }
 
   @Override
-  public Transaction newTransaction() {
-    return this.recordStore.newTransaction();
+  protected StringBuilderSqlAppendable newSqlAppendable() {
+    final StringBuilderSqlAppendable sql = super.newSqlAppendable();
+    sql.setRecordStore(getRecordStore());
+    return sql;
   }
 
   @Override
-  public Transaction newTransaction(final TransactionOption... options) {
-    return this.recordStore.newTransaction(options);
+  public TransactionBuilder transaction() {
+    return getRecordStore().transaction();
   }
 
   @Override
   public Record updateRecord(final Consumer<Record> updateAction) {
-    return this.recordStore.updateRecord(this, updateAction);
+    return transactionCall(() -> getRecordStore().updateRecord(this, updateAction));
   }
 
   @Override
   public int updateRecords(final Consumer<? super ChangeTrackRecord> updateAction) {
-    return this.recordStore.updateRecords(this, updateAction);
+    return transactionCall(() -> getRecordStore().updateRecords(this, updateAction));
   }
 }

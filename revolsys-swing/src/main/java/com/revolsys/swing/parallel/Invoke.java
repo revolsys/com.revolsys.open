@@ -18,11 +18,9 @@ import java.util.function.Supplier;
 import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 
-import org.jeometry.common.exception.Exceptions;
-
 import com.revolsys.beans.PropertyChangeSupport;
 import com.revolsys.collection.map.Maps;
-import com.revolsys.parallel.ThreadInterruptedException;
+import com.revolsys.exception.Exceptions;
 import com.revolsys.util.Property;
 
 public class Invoke {
@@ -63,7 +61,7 @@ public class Invoke {
       try {
         SwingUtilities.invokeAndWait(runnable);
       } catch (final InterruptedException e) {
-        throw new ThreadInterruptedException(e);
+        throw Exceptions.toRuntimeException(e);
       } catch (final InvocationTargetException e) {
         Exceptions.throwCauseException(e);
       }

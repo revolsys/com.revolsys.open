@@ -2,8 +2,7 @@ package com.revolsys.record.property;
 
 import java.util.UUID;
 
-import org.jeometry.common.data.identifier.Identifier;
-
+import com.revolsys.data.identifier.Identifier;
 import com.revolsys.record.Record;
 import com.revolsys.record.schema.RecordDefinition;
 
@@ -64,12 +63,11 @@ public class GlobalIdProperty extends AbstractRecordDefinitionProperty {
   }
 
   @Override
-  public GlobalIdProperty setRecordDefinition(final RecordDefinition recordDefinition) {
+  public void setRecordDefinition(final RecordDefinition recordDefinition) {
     if (this.fieldName == null) {
       this.fieldName = recordDefinition.getIdFieldName();
     }
     super.setRecordDefinition(recordDefinition);
-    return this;
   }
 
 }

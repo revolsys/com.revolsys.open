@@ -1,10 +1,10 @@
 package com.revolsys.record.query;
 
-import java.io.IOException;
-
-import org.jeometry.common.exception.Exceptions;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 
 import com.revolsys.collection.map.MapEx;
+import com.revolsys.record.schema.RecordDefinition;
 import com.revolsys.record.schema.RecordStore;
 
 public class Parenthesis extends AbstractUnaryQueryValue implements Condition {
@@ -14,15 +14,11 @@ public class Parenthesis extends AbstractUnaryQueryValue implements Condition {
   }
 
   @Override
-  public void appendDefaultSql(final Query query, final RecordStore recordStore,
-    final Appendable buffer) {
-    try {
-      buffer.append("(");
-      super.appendDefaultSql(query, recordStore, buffer);
-      buffer.append(")");
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
-    }
+  public void appendDefaultSql(final QueryStatement statement, final RecordStore recordStore,
+    final SqlAppendable buffer) {
+    buffer.append("(");
+    super.appendDefaultSql(statement, recordStore, buffer);
+    buffer.append(")");
   }
 
   @Override
@@ -41,6 +37,14 @@ public class Parenthesis extends AbstractUnaryQueryValue implements Condition {
       return super.equals(obj);
     }
     return false;
+  }
+
+  @Override
+  public Object getValueFromResultSet(final RecordDefinition recordDefinition,
+    int fieldIndex, final ResultSet resultSet, final ColumnIndexes indexes, final boolean internStrings)
+    throws SQLException {
+    return getQueryValues().get(0)
+      .getValueFromResultSet(recordDefinition, fieldIndex, resultSet, indexes, internStrings);
   }
 
   @Override

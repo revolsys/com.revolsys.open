@@ -32,8 +32,7 @@
  */
 package com.revolsys.geometry.model.impl;
 
-import org.jeometry.common.exception.Exceptions;
-
+import com.revolsys.exception.Exceptions;
 import com.revolsys.geometry.model.BoundingBox;
 import com.revolsys.geometry.model.Geometry;
 import com.revolsys.geometry.model.LinearRing;
@@ -82,7 +81,7 @@ public abstract class AbstractPolygon implements Polygon {
     try {
       return (Polygon)super.clone();
     } catch (final CloneNotSupportedException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 

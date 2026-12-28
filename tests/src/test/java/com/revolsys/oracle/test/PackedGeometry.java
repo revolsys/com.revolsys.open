@@ -4,8 +4,7 @@ import java.io.IOException;
 import java.util.Collections;
 import java.util.List;
 
-import org.jeometry.common.exception.Exceptions;
-
+import com.revolsys.exception.Exceptions;
 import com.revolsys.geometry.model.Geometry;
 import com.revolsys.geometry.model.GeometryDataTypes;
 import com.revolsys.geometry.model.GeometryFactory;
@@ -48,7 +47,7 @@ public class PackedGeometry {
         throw new RuntimeException("Geometry not equal");
       }
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 

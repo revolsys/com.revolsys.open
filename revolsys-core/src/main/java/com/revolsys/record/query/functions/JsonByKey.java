@@ -1,16 +1,15 @@
 package com.revolsys.record.query.functions;
 
-import java.io.IOException;
 import java.sql.PreparedStatement;
 import java.util.List;
+import java.util.Map;
 
-import org.jeometry.common.exception.Exceptions;
-
+import com.revolsys.collection.json.Json;
+import com.revolsys.collection.json.JsonObject;
 import com.revolsys.collection.map.MapEx;
-import com.revolsys.record.io.format.json.Json;
-import com.revolsys.record.io.format.json.JsonObject;
-import com.revolsys.record.query.Query;
+import com.revolsys.record.query.QueryStatement;
 import com.revolsys.record.query.QueryValue;
+import com.revolsys.record.query.SqlAppendable;
 import com.revolsys.record.query.Value;
 import com.revolsys.record.schema.RecordStore;
 
@@ -30,24 +29,20 @@ public class JsonByKey extends SimpleFunction {
   }
 
   @Override
-  public void appendDefaultSql(final Query query, final RecordStore recordStore,
-    final Appendable buffer) {
-    try {
-      final QueryValue jsonParameter = getParameter(0);
-      jsonParameter.appendSql(query, recordStore, buffer);
+  public void appendDefaultSql(final QueryStatement statement, final RecordStore recordStore,
+    final SqlAppendable buffer) {
+    final QueryValue jsonParameter = getParameter(0);
+    jsonParameter.appendSql(statement, recordStore, buffer);
 
-      buffer.append(" -> '");
-      buffer.append(this.path);
-      buffer.append("'");
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
-    }
+    buffer.append(" -> '");
+    buffer.append(this.path);
+    buffer.append("'");
   }
 
   @Override
-  public int appendParameters(int index, final PreparedStatement statement) {
+  public int appendParameters(int index, Map<String, Object> parameters, final PreparedStatement statement) {
     final QueryValue jsonParameter = getParameter(0);
-    index = jsonParameter.appendParameters(index, statement);
+    index = jsonParameter.appendParameters(index, parameters, statement);
     return index;
   }
 

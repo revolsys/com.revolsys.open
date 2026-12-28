@@ -6,20 +6,19 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.channels.Channels;
 
-import org.jeometry.common.exception.Exceptions;
-
+import com.revolsys.collection.json.JsonObject;
+import com.revolsys.collection.json.JsonObjectHash;
 import com.revolsys.elevation.cloud.las.LasPointCloud;
 import com.revolsys.elevation.cloud.las.LasPointCloudHeader;
 import com.revolsys.elevation.cloud.las.LasVariableLengthRecord;
 import com.revolsys.elevation.cloud.las.LasVariableLengthRecordConverterFunction;
 import com.revolsys.elevation.cloud.las.Version;
 import com.revolsys.elevation.cloud.las.pointformat.LasPointFormat;
+import com.revolsys.exception.Exceptions;
 import com.revolsys.io.Buffers;
+import com.revolsys.io.MapSerializer;
 import com.revolsys.io.channels.ChannelWriter;
-import com.revolsys.io.map.MapSerializer;
 import com.revolsys.math.arithmeticcoding.ArithmeticCodingCodec;
-import com.revolsys.record.io.format.json.JsonObject;
-import com.revolsys.record.io.format.json.JsonObjectHash;
 import com.revolsys.util.Pair;
 
 public class LasZipHeader implements MapSerializer {
@@ -132,7 +131,7 @@ public class LasZipHeader implements MapSerializer {
         this.versions[i] = Buffers.getLEUnsignedShort(buffer);
       }
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 

@@ -1,24 +1,24 @@
 package com.revolsys.oracle.recordstore.esri;
 
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.io.PathName;
-import org.jeometry.common.logging.Logs;
-
+import com.revolsys.data.type.DataType;
 import com.revolsys.geometry.model.GeometryFactory;
+import com.revolsys.io.PathName;
 import com.revolsys.jdbc.field.JdbcFieldAdder;
 import com.revolsys.jdbc.io.AbstractJdbcRecordStore;
 import com.revolsys.jdbc.io.JdbcRecordDefinition;
 import com.revolsys.jdbc.io.JdbcRecordStoreSchema;
+import com.revolsys.logging.Logs;
+import com.revolsys.record.schema.AbstractRecordStore;
 
 public class ArcSdeStGeometryFieldAdder extends JdbcFieldAdder {
-  public ArcSdeStGeometryFieldAdder(final AbstractJdbcRecordStore recordStore) {
+  public ArcSdeStGeometryFieldAdder(final AbstractRecordStore recordStore) {
 
   }
 
   @Override
   public ArcSdeStGeometryFieldDefinition newField(final AbstractJdbcRecordStore recordStore,
     final JdbcRecordDefinition recordDefinition, final String dbName, final String name,
-    final String dbDataType, final int sqlType, final int length, final int scale,
+    final int sqlType, final String dbDataType, final int length, final int scale,
     final boolean required, final String description) {
     final JdbcRecordStoreSchema schema = recordDefinition.getSchema();
     final PathName typePath = recordDefinition.getPathName();
@@ -51,7 +51,7 @@ public class ArcSdeStGeometryFieldAdder extends JdbcFieldAdder {
       columnName, JdbcFieldAdder.GEOMETRY_FACTORY);
 
     final ArcSdeStGeometryFieldDefinition field = new ArcSdeStGeometryFieldDefinition(dbName, name,
-      dataType, required, description, null, spatialReference, axisCount);
+      dataType, dbDataType, required, description, null, spatialReference, axisCount);
     field.setGeometryFactory(geometryFactory);
     return field;
   }

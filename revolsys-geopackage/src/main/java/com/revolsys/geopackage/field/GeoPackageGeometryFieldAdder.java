@@ -3,17 +3,16 @@ package com.revolsys.geopackage.field;
 import java.util.HashMap;
 import java.util.Map;
 
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.io.PathName;
-import org.jeometry.common.logging.Logs;
-
 import com.revolsys.collection.map.MapEx;
+import com.revolsys.data.type.DataType;
 import com.revolsys.geometry.model.GeometryDataTypes;
 import com.revolsys.geometry.model.GeometryFactory;
 import com.revolsys.geopackage.GeoPackageRecordStore;
+import com.revolsys.io.PathName;
 import com.revolsys.jdbc.field.JdbcFieldAdder;
 import com.revolsys.jdbc.io.AbstractJdbcRecordStore;
 import com.revolsys.jdbc.io.JdbcRecordDefinition;
+import com.revolsys.logging.Logs;
 import com.revolsys.record.schema.FieldDefinition;
 
 public class GeoPackageGeometryFieldAdder extends JdbcFieldAdder {
@@ -35,7 +34,7 @@ public class GeoPackageGeometryFieldAdder extends JdbcFieldAdder {
   @Override
   public FieldDefinition addField(final AbstractJdbcRecordStore recordStore,
     final JdbcRecordDefinition recordDefinition, final String dbName, final String name,
-    final String columnDataType, final int sqlType, final int length, final int scale,
+    final int sqlType, final String columnDataType, final int length, final int scale,
     final boolean required, final String description) {
     final PathName typePath = recordDefinition.getPathName();
     final String tableName = recordDefinition.getDbTableName();

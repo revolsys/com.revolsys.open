@@ -3,7 +3,7 @@ package com.revolsys.propertyeditor;
 import java.beans.PropertyEditorSupport;
 import java.sql.Date;
 
-import org.jeometry.common.date.Dates;
+import com.revolsys.date.Dates;
 
 public class SqlDateEditor extends PropertyEditorSupport {
   private final String pattern;
@@ -24,7 +24,7 @@ public class SqlDateEditor extends PropertyEditorSupport {
 
   @Override
   public void setAsText(final String text) throws IllegalArgumentException {
-    if (text == null || text.trim().length() == 0) {
+    if (text == null || text.strip().length() == 0) {
       setValue(null);
     } else {
       final java.util.Date date = Dates.getDate(this.pattern, text);

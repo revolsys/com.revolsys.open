@@ -1,10 +1,6 @@
 package com.revolsys.record.query;
 
-import java.io.IOException;
-
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.exception.Exceptions;
-
+import com.revolsys.data.type.DataType;
 import com.revolsys.record.schema.RecordStore;
 
 public class RightUnaryCondition extends AbstractUnaryQueryValue implements Condition {
@@ -17,15 +13,11 @@ public class RightUnaryCondition extends AbstractUnaryQueryValue implements Cond
   }
 
   @Override
-  public void appendDefaultSql(final Query query, final RecordStore recordStore,
-    final Appendable buffer) {
-    super.appendDefaultSql(query, recordStore, buffer);
-    try {
-      buffer.append(" ");
-      buffer.append(this.operator);
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
-    }
+  public void appendDefaultSql(final QueryStatement statement, final RecordStore recordStore,
+    final SqlAppendable buffer) {
+    super.appendDefaultSql(statement, recordStore, buffer);
+    buffer.append(" ");
+    buffer.append(this.operator);
   }
 
   @Override

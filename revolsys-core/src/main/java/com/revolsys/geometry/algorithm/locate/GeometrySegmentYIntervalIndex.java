@@ -4,8 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
-import org.jeometry.common.function.Consumer4Double;
-
+import com.revolsys.function.Consumer4Double;
 import com.revolsys.geometry.algorithm.RayCrossingCounter;
 import com.revolsys.geometry.index.intervalrtree.SortedPackedIntervalRTree;
 import com.revolsys.geometry.model.Geometry;
@@ -17,7 +16,7 @@ public class GeometrySegmentYIntervalIndex {
   private final SortedPackedIntervalRTree<LineSegmentDoubleXY> index;
 
   public GeometrySegmentYIntervalIndex(final Geometry geometry) {
-    this(new SortedPackedIntervalRTree<>());
+    this.index = new SortedPackedIntervalRTree<>();
     geometry.forEachSegment((x1, y1, x2, y2) -> {
       final LineSegmentDoubleXY segment = new LineSegmentDoubleXY(x1, y1, x2, y2);
       if (y1 <= y2) {

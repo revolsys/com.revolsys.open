@@ -2,25 +2,25 @@ package com.revolsys.elevation.gridded.esriascii;
 
 import java.io.IOException;
 import java.io.OutputStream;
-import java.io.OutputStreamWriter;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.util.zip.GZIPOutputStream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
-import org.jeometry.common.data.type.DataTypes;
-import org.jeometry.common.exception.Exceptions;
-import org.jeometry.common.number.Doubles;
-import org.jeometry.common.number.Integers;
-
+import com.revolsys.data.type.DataTypes;
 import com.revolsys.elevation.gridded.GriddedElevationModel;
 import com.revolsys.elevation.gridded.GriddedElevationModelWriter;
+import com.revolsys.exception.Exceptions;
 import com.revolsys.geometry.model.BoundingBox;
 import com.revolsys.geometry.model.GeometryFactory;
 import com.revolsys.io.AbstractWriter;
 import com.revolsys.io.FileUtil;
+import com.revolsys.number.Doubles;
+import com.revolsys.number.Integers;
+import com.revolsys.record.io.BufferedWriterEx;
 import com.revolsys.spring.resource.Resource;
+import com.revolsys.util.BaseCloseable;
 
 public class EsriAsciiGriddedElevationModelWriter extends AbstractWriter<GriddedElevationModel>
   implements GriddedElevationModelWriter {
@@ -38,7 +38,7 @@ public class EsriAsciiGriddedElevationModelWriter extends AbstractWriter<Gridded
     super.close();
     flush();
     if (this.writer != null) {
-      FileUtil.closeSilent(this.writer);
+      BaseCloseable.closeSilent(this.writer);
       this.writer = null;
     }
     this.resource = null;
@@ -64,7 +64,7 @@ public class EsriAsciiGriddedElevationModelWriter extends AbstractWriter<Gridded
         || EsriAsciiGriddedElevation.FILE_EXTENSION_ZIP.equals(fileNameExtension)) {
         try {
           final String fileName = this.resource.getBaseName();
-          final ZipOutputStream zipOut = new ZipOutputStream(bufferedOut);
+          final ZipOutputStream zipOut = new ZipOutputStream(bufferedOut, StandardCharsets.UTF_8);
           final String prjString = geometryFactory.toWktCs();
           if (prjString.length() > 0) {
             final ZipEntry prjEntry = new ZipEntry(FileUtil.getBaseName(fileName) + ".prj");
@@ -74,7 +74,7 @@ public class EsriAsciiGriddedElevationModelWriter extends AbstractWriter<Gridded
           final ZipEntry fileEntry = new ZipEntry(fileName);
           zipOut.putNextEntry(fileEntry);
 
-          this.writer = new OutputStreamWriter(zipOut, StandardCharsets.UTF_8);
+          this.writer = BufferedWriterEx.forStream(zipOut);
         } catch (final IOException e) {
           throw Exceptions.wrap("Error creating: " + this.resource, e);
         }
@@ -85,7 +85,7 @@ public class EsriAsciiGriddedElevationModelWriter extends AbstractWriter<Gridded
             fileName += "." + EsriAsciiGriddedElevation.FILE_EXTENSION;
           }
           final GZIPOutputStream zipOut = new GZIPOutputStream(bufferedOut);
-          this.writer = new OutputStreamWriter(zipOut, StandardCharsets.UTF_8);
+          this.writer = BufferedWriterEx.forStream(zipOut);
         } catch (final IOException e) {
           throw Exceptions.wrap("Error creating: " + this.resource, e);
         }

@@ -8,8 +8,7 @@ import java.net.URI;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
-import org.jeometry.common.exception.Exceptions;
-
+import com.revolsys.exception.Exceptions;
 import com.revolsys.io.FileNames;
 
 public class GzipResource extends AbstractResource {
@@ -51,7 +50,7 @@ public class GzipResource extends AbstractResource {
     try {
       return new GZIPInputStream(in);
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -80,7 +79,7 @@ public class GzipResource extends AbstractResource {
     try {
       return new GZIPOutputStream(out);
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 

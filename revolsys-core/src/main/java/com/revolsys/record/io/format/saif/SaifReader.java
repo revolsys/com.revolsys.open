@@ -33,13 +33,12 @@ import java.util.TreeMap;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
-import org.jeometry.common.logging.Logs;
-import org.jeometry.coordinatesystem.model.systems.EpsgId;
-
+import com.revolsys.collection.iterator.AbstractReader;
+import com.revolsys.geometry.coordinatesystem.model.systems.EpsgId;
 import com.revolsys.geometry.model.GeometryFactory;
-import com.revolsys.io.AbstractReader;
 import com.revolsys.io.FileUtil;
 import com.revolsys.io.PathUtil;
+import com.revolsys.logging.Logs;
 import com.revolsys.record.ArrayRecord;
 import com.revolsys.record.Record;
 import com.revolsys.record.RecordFactory;
@@ -51,6 +50,7 @@ import com.revolsys.record.schema.RecordDefinitionFactory;
 import com.revolsys.record.schema.RecordDefinitionFactoryImpl;
 import com.revolsys.spring.resource.ClassPathResource;
 import com.revolsys.spring.resource.Resource;
+import com.revolsys.util.BaseCloseable;
 
 /**
  * <p>
@@ -313,7 +313,7 @@ public class SaifReader extends AbstractReader<Record>
   }
 
   @Override
-  public RecordDefinition getRecordDefinition(final String typePath) {
+  public <RD extends RecordDefinition> RD getRecordDefinition(final CharSequence typePath) {
     return this.recordDefinitionFactory.getRecordDefinition(typePath);
   }
 
@@ -512,7 +512,7 @@ public class SaifReader extends AbstractReader<Record>
     try {
       this.declaredRecordDefinitionFactory = parser.loadSchema("clasdefs.csn", in);
     } finally {
-      FileUtil.closeSilent(in);
+      BaseCloseable.closeSilent(in);
     }
     if (this.recordDefinitionFactory == null) {
       setRecordDefinitionFactory(this.declaredRecordDefinitionFactory);

@@ -9,11 +9,11 @@ import java.util.List;
 
 import javax.swing.JOptionPane;
 
-import org.jeometry.common.logging.Logs;
-
 import com.revolsys.collection.list.Lists;
+import com.revolsys.exception.Exceptions;
 import com.revolsys.io.FileUtil;
-import com.revolsys.parallel.ThreadInterruptedException;
+import com.revolsys.logging.Logs;
+import com.revolsys.util.concurrent.Concurrent;
 
 public final class JavaProcess implements Runnable {
   private List<String> javaArguments = new ArrayList<>();
@@ -100,7 +100,8 @@ public final class JavaProcess implements Runnable {
     final List<String> inputArguments = runtimeMXBean.getInputArguments();
     for (final String inputArgument : inputArguments) {
       if (!inputArgument.startsWith("-agentlib") && !inputArgument.startsWith("-XX:OnError")
-        && !Arrays.asList("abort", "exit").contains(inputArgument)) {
+        && !Arrays.asList("abort", "exit")
+          .contains(inputArgument)) {
         params.add(inputArgument);
       }
     }
@@ -115,7 +116,8 @@ public final class JavaProcess implements Runnable {
     final ProcessBuilder builder = new ProcessBuilder(params);
     if (this.logFile != null) {
       this.logFile = FileUtil.getFile(this.logFile);
-      this.logFile.getParentFile().mkdirs();
+      this.logFile.getParentFile()
+        .mkdirs();
       builder.redirectErrorStream(true);
       builder.redirectOutput(this.logFile);
     }
@@ -190,7 +192,7 @@ public final class JavaProcess implements Runnable {
     try {
       process.waitFor();
     } catch (final InterruptedException e) {
-      throw new ThreadInterruptedException(e);
+      throw Exceptions.toRuntimeException(e);
     }
     return process.exitValue();
   }
@@ -200,9 +202,8 @@ public final class JavaProcess implements Runnable {
       Logs.error(this, "programClass cannot be null");
       return null;
     } else {
-      final Thread thread = new Thread(this, this.programClass.getName());
-      thread.start();
-      return thread;
+      return Concurrent.virtual(this.programClass.getName())
+        .start(this);
     }
   }
 

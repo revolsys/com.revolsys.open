@@ -32,9 +32,8 @@ public class FunctionStringConverter<T> extends ObjectToStringConverter
   @Override
   public Component getListCellRendererComponent(final JList<? extends T> list, final T value,
     final int index, final boolean isSelected, final boolean cellHasFocus) {
-    String text;
-
-    if (index < 0 && this.prototypeValue != null) {
+    final String text;
+    if (value == this.prototypeValue) {
       text = this.prototypeValue.toString();
     } else {
       text = getPreferredStringForItem(value);

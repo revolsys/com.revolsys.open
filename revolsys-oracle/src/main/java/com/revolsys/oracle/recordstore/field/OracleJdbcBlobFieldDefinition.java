@@ -10,9 +10,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Collections;
 
-import org.jeometry.common.data.type.DataTypes;
-import org.jeometry.common.exception.Exceptions;
-
+import com.revolsys.data.type.DataTypes;
+import com.revolsys.exception.Exceptions;
 import com.revolsys.jdbc.field.JdbcFieldDefinition;
 import com.revolsys.record.query.ColumnIndexes;
 import com.revolsys.record.schema.RecordDefinition;
@@ -20,22 +19,22 @@ import com.revolsys.spring.resource.Resource;
 
 public class OracleJdbcBlobFieldDefinition extends JdbcFieldDefinition {
   public OracleJdbcBlobFieldDefinition(final String dbName, final String name, final int sqlType,
-    final boolean required, final String description) {
-    super(dbName, name, DataTypes.BLOB, sqlType, 0, 0, required, description,
+    final String dbDataType, final boolean required, final String description) {
+    super(dbName, name, DataTypes.BLOB, sqlType, dbDataType, 0, 0, required, description,
       Collections.<String, Object> emptyMap());
   }
 
   @Override
   public OracleJdbcBlobFieldDefinition clone() {
     final OracleJdbcBlobFieldDefinition clone = new OracleJdbcBlobFieldDefinition(getDbName(),
-      getName(), getSqlType(), isRequired(), getDescription());
+      getName(), getSqlType(), getDbDataType(), isRequired(), getDescription());
     postClone(clone);
     return clone;
   }
 
   @Override
   public Object getValueFromResultSet(final RecordDefinition recordDefinition,
-    final ResultSet resultSet, final ColumnIndexes indexes, final boolean internStrings)
+    int fieldIndex, final ResultSet resultSet, final ColumnIndexes indexes, final boolean internStrings)
     throws SQLException {
     return resultSet.getBlob(indexes.incrementAndGet());
   }
@@ -78,7 +77,7 @@ public class OracleJdbcBlobFieldDefinition extends JdbcFieldDefinition {
           InputStream in = openInputStream(value)) {
           statement.setBinaryStream(parameterIndex, in);
         } catch (final IOException e) {
-          throw Exceptions.wrap(e);
+          throw Exceptions.toRuntimeException(e);
         }
       }
     }

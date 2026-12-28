@@ -1,16 +1,13 @@
 package com.revolsys.record.query;
 
-import org.jeometry.common.io.PathName;
-
-import com.revolsys.record.schema.RecordDefinitionProxy;
-
 public enum JoinType {
 
-  CROSS_JOIN, INNER_JOIN, LEFT_OUTER_JOIN, RIGHT_OUTER_JOIN, FULL_OUTER_JOIN, COMMA(", ");
+  CROSS_JOIN, INNER_JOIN, LEFT_JOIN, LEFT_OUTER_JOIN, RIGHT_OUTER_JOIN, FULL_OUTER_JOIN, COMMA(
+    ", ");
 
-  static JoinType JOIN = INNER_JOIN;
+  public static final JoinType JOIN = INNER_JOIN;
 
-  private String sql;
+  private final String sql;
 
   private JoinType() {
     this.sql = name().replace('_', ' ');
@@ -20,12 +17,12 @@ public enum JoinType {
     this.sql = sql;
   }
 
-  public Join build() {
-    return new Join(this);
-  }
-
   public Join build(final PathName tablePath) {
     return build().tablePath(tablePath);
+  }
+
+  public Join build() {
+    return new Join(this);
   }
 
   public Join build(final RecordDefinitionProxy recordDefinition) {

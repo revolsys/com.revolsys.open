@@ -38,11 +38,11 @@ import java.util.List;
 
 import org.springframework.util.StringUtils;
 
+import com.revolsys.collection.json.JsonObject;
+import com.revolsys.collection.json.JsonObjectHash;
 import com.revolsys.core.test.geometry.test.geomop.GeometryOperation;
 import com.revolsys.geometry.model.Geometry;
-import com.revolsys.io.map.MapSerializer;
-import com.revolsys.record.io.format.json.JsonObject;
-import com.revolsys.record.io.format.json.JsonObjectHash;
+import com.revolsys.io.MapSerializer;
 import com.revolsys.util.Property;
 
 import junit.framework.Assert;

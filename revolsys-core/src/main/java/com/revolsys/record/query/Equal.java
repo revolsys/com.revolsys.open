@@ -1,18 +1,22 @@
 package com.revolsys.record.query;
 
-import org.jeometry.common.data.type.DataType;
-
 import com.revolsys.collection.map.MapEx;
+import com.revolsys.data.type.DataType;
 
 public class Equal extends BinaryCondition {
 
   public Equal(final QueryValue left, final QueryValue right) {
-    super(left, "=", right);
+    super(left, "=", "eq", right);
   }
 
   @Override
   public Equal clone() {
     return (Equal)super.clone();
+  }
+
+  @Override
+  public Equal newCondition(final QueryValue left, final QueryValue right) {
+    return new Equal(left, right);
   }
 
   @Override
@@ -25,5 +29,4 @@ public class Equal extends BinaryCondition {
 
     return DataType.equal(value1, value2);
   }
-
 }

@@ -1,17 +1,24 @@
 package com.revolsys.util;
 
 import java.sql.Timestamp;
+import java.time.Instant;
 
-import org.jeometry.common.date.Dates;
+import org.slf4j.LoggerFactory;
 
+import com.revolsys.date.Dates;
 import com.revolsys.geometry.graph.Edge;
 import com.revolsys.geometry.model.Geometry;
 import com.revolsys.geometry.model.LineString;
 import com.revolsys.geometry.model.Point;
+import com.revolsys.logging.Logs;
 import com.revolsys.record.Record;
 import com.revolsys.record.RecordState;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+
 public class Debug {
+
   public static boolean equals(final Geometry geometry, final double x, final double y) {
     final Point firstPoint = geometry.getPoint();
     if (firstPoint.equalsVertex(x, y)) {
@@ -23,10 +30,10 @@ public class Debug {
   }
 
   public static boolean equals(final LineString line, final double x1, final double y1,
-    final double x2, final double y2) {
+      final double x2, final double y2) {
     final LineString points = line;
     if (points.getPoint(0).equalsVertex(x1, y1)
-      && points.getPoint(points.getVertexCount() - 1).equalsVertex(x2, y2)) {
+        && points.getPoint(points.getVertexCount() - 1).equalsVertex(x2, y2)) {
       noOp();
       return true;
     } else {
@@ -83,6 +90,11 @@ public class Debug {
     }
   }
 
+  public static void log(final Object object) {
+    ((Logger) LoggerFactory.getLogger(Debug.class)).setLevel(Level.INFO);
+    Logs.info(Debug.class, object.toString());
+  }
+
   public static void modified(final Record object) {
     if (object.getState() == RecordState.MODIFIED) {
       noOp();
@@ -104,6 +116,10 @@ public class Debug {
 
   public static void println(final Object... values) {
     System.out.println(Strings.toString("\t", values));
+  }
+
+  public static void printlnTime(final Object... values) {
+    System.out.println(Instant.now() + "\t" + Strings.toString("\t", values));
   }
 
   public static void printTime() {

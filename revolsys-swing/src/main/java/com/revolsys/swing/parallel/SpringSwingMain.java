@@ -16,19 +16,20 @@ import javax.swing.ToolTipManager;
 import javax.swing.UIManager;
 import javax.swing.UIManager.LookAndFeelInfo;
 
-import org.jeometry.common.exception.Exceptions;
-import org.jeometry.common.logging.Logs;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.support.GenericApplicationContext;
 
+import com.revolsys.exception.Exceptions;
 import com.revolsys.log.LogbackUtil;
+import com.revolsys.logging.Logs;
 import com.revolsys.swing.SwingUtil;
 import com.revolsys.swing.desktop.DesktopInitializer;
 import com.revolsys.swing.logging.ListLoggingAppender;
 import com.revolsys.swing.logging.LoggingEventPanel;
 import com.revolsys.util.Property;
 import com.revolsys.util.Strings;
+import com.revolsys.util.concurrent.Concurrent;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
@@ -36,18 +37,10 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.classic.spi.LoggingEvent;
 import ch.qos.logback.classic.spi.ThrowableProxy;
 import ch.qos.logback.core.Appender;
+import reactor.core.publisher.Mono;
+import reactor.core.scheduler.Schedulers;
 
-public class SpringSwingMain implements UncaughtExceptionHandler {
-
-  public static void start(final Class<? extends SpringSwingMain> appClass, final String... args) {
-    final SpringApplicationBuilder builder = new SpringApplicationBuilder(appClass)
-      .web(WebApplicationType.NONE)
-      .headless(false);
-
-    final var beanFactory = (GenericApplicationContext)builder.run(args);
-    beanFactory.getBean(appClass).run(beanFactory);
-
-  }
+public class SpringSwingMain implements UncaughtExceptionHandler, InitializingBean {
 
   protected Set<File> initialFiles = new LinkedHashSet<>();
 
@@ -62,70 +55,48 @@ public class SpringSwingMain implements UncaughtExceptionHandler {
     Thread.setDefaultUncaughtExceptionHandler(this);
   }
 
-  /**
-   * Override to perform any non Swing tasks after the Look and Feel has been initialized,
-   * but before the app swing components are initialized.
-   */
-  protected boolean appPreSwingInit() {
-    return true;
+  @Override
+  public void afterPropertiesSet() {
+    new Thread(() -> {
+      final CountDownLatch latch = new CountDownLatch(1);
+      Mono.just(true)//
+        .subscribeOn(Schedulers.boundedElastic())//
+        .flatMap(this::swingBefore)
+        .publishOn(SwingUiScheduler.INSTANCE)
+        .flatMap(this::swingInit)
+        .flatMap(this::swingAfter)
+        .publishOn(Schedulers.boundedElastic())//
+        .flatMap(this::appBefore)
+        .publishOn(SwingUiScheduler.INSTANCE)
+        .flatMap(this::appSwingInit)
+        .doOnError(this::logError)
+        .doAfterTerminate(() -> latch.countDown())
+        .subscribe();
+      try {
+        latch.await();
+      } catch (final InterruptedException e) {
+      }
+    }).start();
   }
 
-  private boolean appPreSwingInit(final Void v) {
-    return appPreSwingInit();
+  protected Mono<Boolean> appBefore(final boolean success) {
+    return Mono.just(true);
   }
 
-  /**
-   * Override to setup the swing components, don't use {@link Component#setVisible(boolean)} instead use {@link SwingUtil#showAsync(java.awt.Component)}.
-   */
-  protected void appSwingInit() {
-  }
-
-  protected GenericApplicationContext getBeanFactory() {
-    return this.beanFactory;
+  protected Mono<Boolean> appSwingInit(final boolean success) {
+    return Mono.just(true);
   }
 
   public void logError(final Throwable e) {
     try {
       final Instant timestamp = Instant.now();
-      final String threadName = Thread.currentThread().getName();
+      final String threadName = Concurrent.threadName();
       final String stackTrace = e.getMessage() + "\n" + Strings.toString("\n", e.getStackTrace());
       LoggingEventPanel.showDialog(timestamp, Level.ERROR, getClass().getName(),
         "Unable to start application:" + e.getMessage(), threadName, stackTrace);
     } finally {
       Logs.error(this, "Unable to start application " + this.name, e);
     }
-  }
-
-  /**
-   * Override to initialize anything that needs to be setup before the Swing Thread starts
-   */
-  protected void preSwingInit() {
-  }
-
-  public final void run(final GenericApplicationContext beanFactory) {
-    this.beanFactory = beanFactory;
-    CompletableFuture//
-      .runAsync(this::preSwingInit)
-
-      .thenRunAsync(this::swingInitLookAndFeel, SwingUtil.EXECUTOR)
-
-      .thenApplyAsync(this::appPreSwingInit)
-
-      .thenComposeAsync((startApp) -> {
-        if (startApp) {
-          return CompletableFuture.runAsync(this::appSwingInit, SwingUtil.EXECUTOR);
-        } else {
-          return CompletableFuture.completedFuture(null);
-        }
-      })
-
-      .handle((v, e) -> {
-        if (e != null) {
-          Logs.error(this, e.getCause());
-        }
-        return v;
-      })
-      .join();
   }
 
   public void setLookAndFeelName(final String lookAndFeelName) {
@@ -166,8 +137,9 @@ public class SpringSwingMain implements UncaughtExceptionHandler {
       JFrame.setDefaultLookAndFeelDecorated(true);
       JDialog.setDefaultLookAndFeelDecorated(true);
       ToolTipManager.sharedInstance().setInitialDelay(100);
-    } catch (final Exception e) {
-      Exceptions.throwCauseException(e);
+      return Mono.just(true);
+    } catch (final Throwable e) {
+      return Mono.error(e);
     }
   }
 
@@ -192,7 +164,8 @@ public class SpringSwingMain implements UncaughtExceptionHandler {
       }
     }
     final Logger logger = LogbackUtil.getLogger(logClass);
-    final String name = logger.getClass().getName();
+    final String name = logger.getClass()
+      .getName();
     final LoggingEvent event = new LoggingEvent();
     event.setLoggerName(name);
     event.setLevel(Level.INFO);

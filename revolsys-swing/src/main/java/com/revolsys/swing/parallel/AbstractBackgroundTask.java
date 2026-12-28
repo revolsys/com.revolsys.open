@@ -4,10 +4,9 @@ import java.util.concurrent.Future;
 
 import javax.swing.SwingWorker.StateValue;
 
-import org.jeometry.common.logging.Logs;
-
-import com.revolsys.parallel.process.Process;
+import com.revolsys.logging.Logs;
 import com.revolsys.swing.menu.MenuFactory;
+import com.revolsys.util.concurrent.Concurrent;
 
 public abstract class AbstractBackgroundTask implements BackgroundTask {
 
@@ -80,7 +79,7 @@ public abstract class AbstractBackgroundTask implements BackgroundTask {
 
   private void run() {
     try {
-      this.taskThreadName = Thread.currentThread().getName();
+      this.taskThreadName = Concurrent.threadName();
       this.startTime = System.currentTimeMillis();
       this.taskStatus = StateValue.STARTED;
       BackgroundTaskManager.taskStatusChanged();
@@ -97,12 +96,10 @@ public abstract class AbstractBackgroundTask implements BackgroundTask {
 
   protected abstract void runTask();
 
-  public AbstractBackgroundTask start() {
-    if (!this.cancelled) {
-      BackgroundTaskManager.addTask(this);
-      this.future = Process.EXECUTOR.submit(this::run);
-    }
-    return this;
+  public void start() {
+    BackgroundTaskManager.addTask(this);
+    final Thread thread = new Thread(this);
+    thread.start();
   }
 
 }

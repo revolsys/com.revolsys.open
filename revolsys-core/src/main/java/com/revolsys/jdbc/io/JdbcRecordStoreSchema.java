@@ -1,7 +1,10 @@
 package com.revolsys.jdbc.io;
 
-import org.jeometry.common.io.PathName;
+import java.util.Collections;
 
+import com.revolsys.io.PathName;
+import com.revolsys.parallel.ReentrantLockEx;
+import com.revolsys.record.schema.AbstractRecordStore;
 import com.revolsys.record.schema.RecordStoreSchema;
 
 public class JdbcRecordStoreSchema extends RecordStoreSchema {
@@ -12,7 +15,9 @@ public class JdbcRecordStoreSchema extends RecordStoreSchema {
 
   private boolean quoteName;
 
-  public JdbcRecordStoreSchema(final AbstractJdbcRecordStore recordStore) {
+  protected ReentrantLockEx lock = new ReentrantLockEx();
+
+  public JdbcRecordStoreSchema(final AbstractRecordStore recordStore) {
     super(recordStore);
   }
 
@@ -39,6 +44,11 @@ public class JdbcRecordStoreSchema extends RecordStoreSchema {
 
   public String getQuotedDbName() {
     return this.quotedDbName;
+  }
+
+  public boolean isEnum(final PathName typeName) {
+    final var enums = getProperty("enums", Collections.<PathName> emptySet());
+    return enums.contains(typeName);
   }
 
   public boolean isQuoteName() {

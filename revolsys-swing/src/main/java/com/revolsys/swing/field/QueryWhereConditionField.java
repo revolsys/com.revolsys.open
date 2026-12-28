@@ -35,14 +35,14 @@ import javax.swing.text.Document;
 import javax.swing.text.JTextComponent;
 
 import org.jdesktop.swingx.VerticalLayout;
-import org.jeometry.common.awt.WebColors;
-import org.jeometry.common.data.identifier.Identifier;
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.data.type.DataTypes;
-import org.jeometry.common.exception.Exceptions;
-import org.jeometry.common.exception.WrappedException;
-import org.jeometry.common.logging.Logs;
 
+import com.revolsys.awt.WebColors;
+import com.revolsys.data.identifier.Identifier;
+import com.revolsys.data.type.DataType;
+import com.revolsys.data.type.DataTypes;
+import com.revolsys.exception.Exceptions;
+import com.revolsys.exception.WrappedRuntimeException;
+import com.revolsys.logging.Logs;
 import com.revolsys.record.code.CodeTable;
 import com.revolsys.record.query.Condition;
 import com.revolsys.record.query.parser.JSqlParser;
@@ -119,9 +119,7 @@ public class QueryWhereConditionField extends ValueField
     final List<FieldDefinition> fieldDefinitions = this.recordDefinition.getFields();
 
     this.fieldNamesList = ComboBox.newComboBox("fieldNames", fieldDefinitions,
-      (final Object field) -> {
-        return ((FieldDefinition)field).getTitle();
-      });
+      (final Object field) -> ((FieldDefinition)field).getTitle());
     this.fieldNamesList.setShowErrorIcon(false);
     this.fieldNamesList.addItemListener(this);
     this.fieldNamesList.addMouseListener(this);
@@ -665,7 +663,7 @@ public class QueryWhereConditionField extends ValueField
         Condition condition;
         try {
           condition = this.sqlParser.whereToCondition(whereClause);
-        } catch (final WrappedException e) {
+        } catch (final WrappedRuntimeException e) {
           Throwable cause = Exceptions.unwrap(e);
           String message;
           do {

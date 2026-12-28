@@ -5,7 +5,6 @@ import java.util.Map.Entry;
 import java.util.Set;
 import java.util.TreeMap;
 
-import com.revolsys.record.io.format.json.JsonObject;
 import com.revolsys.util.Counter;
 import com.revolsys.util.LongCounter;
 
@@ -23,20 +22,16 @@ public class LabelCountMap extends AbstractLabelCounters {
   }
 
   @Override
-  public synchronized boolean addCount(final CharSequence label, final long count) {
-    if (label == null) {
-      return false;
-    } else {
+  public synchronized void addCount(final CharSequence label, final long count) {
+    if (label != null) {
       this.total.add(count);
       final String labelString = label.toString();
       Counter counter = this.counterByLabel.get(labelString);
       if (counter == null) {
         counter = new LongCounter(labelString, count);
         this.counterByLabel.put(labelString, counter);
-        return true;
       } else {
         counter.add(count);
-        return false;
       }
     }
   }
@@ -131,19 +126,4 @@ public class LabelCountMap extends AbstractLabelCounters {
     return this.counterByLabel.size();
   }
 
-  @Override
-  public JsonObject toJson() {
-    if (isEmpty()) {
-      return JsonObject.EMPTY;
-    } else {
-      final JsonObject json = JsonObject.tree();
-      for (final Entry<String, Counter> entry : entrySet()) {
-        final String label = entry.getKey();
-        final Counter counter = entry.getValue();
-        final long count = counter.get();
-        json.add(label, count);
-      }
-      return json;
-    }
-  }
 }

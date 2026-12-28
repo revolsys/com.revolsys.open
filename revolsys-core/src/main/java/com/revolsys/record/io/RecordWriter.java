@@ -1,28 +1,31 @@
 package com.revolsys.record.io;
 
 import java.io.File;
+import java.nio.file.Path;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
+import com.revolsys.collection.json.JsonObject;
+import com.revolsys.collection.list.ListEx;
+import com.revolsys.collection.list.Lists;
 import com.revolsys.geometry.model.ClockDirection;
 import com.revolsys.geometry.model.Geometry;
 import com.revolsys.geometry.model.GeometryFactory;
 import com.revolsys.io.FileUtil;
 import com.revolsys.io.IoFactory;
+import com.revolsys.io.MultiRecordWriter;
 import com.revolsys.io.Writer;
+import com.revolsys.io.file.Paths;
 import com.revolsys.record.ArrayRecord;
 import com.revolsys.record.Record;
-import com.revolsys.record.io.format.json.JsonObject;
 import com.revolsys.record.schema.RecordDefinition;
 import com.revolsys.record.schema.RecordDefinitionProxy;
 import com.revolsys.spring.resource.Resource;
-import com.revolsys.util.Property;
 
 public interface RecordWriter extends Writer<Record>, RecordDefinitionProxy {
 
   public static class Builder {
-
     private JsonObject properties = JsonObject.hash();
 
     private RecordWriterFactory factory;
@@ -131,6 +134,29 @@ public interface RecordWriter extends Writer<Record>, RecordDefinitionProxy {
     return IoFactory.isAvailable(RecordWriterFactory.class, fileNameExtension);
   }
 
+  public static RecordWriter newMultiFormat(final Path parent, final String baseName,
+    final RecordDefinition recordDefinition, final Iterable<String> formats) {
+    final ListEx<RecordWriter> writers = Lists.newArray();
+    Paths.createDirectories(parent);
+    for (final var format : formats) {
+      final var path = parent.resolve(baseName + "." + format);
+      final var writer = newRecordWriter(recordDefinition, path);
+      writers.add(writer);
+    }
+    return new MultiRecordWriter(recordDefinition, writers);
+  }
+
+  public static RecordWriter newMultiFormat(final Path parent, final String baseName,
+    final RecordDefinition recordDefinition, final String... formats) {
+    final ListEx<RecordWriter> writers = Lists.newArray();
+    for (final var format : formats) {
+      final var path = parent.resolve(baseName + "." + format);
+      final var writer = newRecordWriter(recordDefinition, path);
+      writers.add(writer);
+    }
+    return new MultiRecordWriter(recordDefinition, writers);
+  }
+
   static RecordWriter newRecordWriter(final RecordDefinitionProxy recordDefinition,
     final Object target) {
     if (recordDefinition != null) {
@@ -166,6 +192,10 @@ public interface RecordWriter extends Writer<Record>, RecordDefinitionProxy {
     return null;
   }
 
+  default RecordWriter composeWith(final RecordWriter writer) {
+    return new MultiRecordWriter(this, this, writer);
+  }
+
   @Override
   default GeometryFactory getGeometryFactory() {
     final RecordDefinition recordDefinition = getRecordDefinition();
@@ -188,7 +218,7 @@ public interface RecordWriter extends Writer<Record>, RecordDefinitionProxy {
   boolean isIndent();
 
   default boolean isValueWritable(final Object value) {
-    return Property.hasValue(value) || isWriteNulls() || value instanceof Geometry;
+    return value != null || isWriteNulls() || value instanceof Geometry;
   }
 
   boolean isWriteCodeValues();
@@ -239,6 +269,17 @@ public interface RecordWriter extends Writer<Record>, RecordDefinitionProxy {
   default int writeAll(final Iterable<? extends Record> records) {
     int i = 0;
     for (final Record record : records) {
+      write(record);
+      i++;
+    }
+    return i;
+  }
+
+  default <I, R extends Record> int writeAll(final Iterable<I> values,
+    final Function<I, R> mapper) {
+    int i = 0;
+    for (final I value : values) {
+      final R record = mapper.apply(value);
       write(record);
       i++;
     }

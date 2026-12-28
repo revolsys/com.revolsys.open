@@ -9,11 +9,12 @@ import java.util.concurrent.ExecutionException;
 import javax.swing.RootPaneContainer;
 import javax.swing.SwingWorker;
 
-import org.jeometry.common.date.Dates;
-import org.jeometry.common.logging.Logs;
-
+import com.revolsys.date.Dates;
+import com.revolsys.exception.Exceptions;
+import com.revolsys.logging.Logs;
 import com.revolsys.swing.SwingUtil;
 import com.revolsys.util.Cancellable;
+import com.revolsys.util.concurrent.Concurrent;
 
 public abstract class AbstractSwingWorker<B, V> extends SwingWorker<B, V>
   implements BackgroundTask, Cancellable {
@@ -53,6 +54,7 @@ public abstract class AbstractSwingWorker<B, V> extends SwingWorker<B, V>
           }
         } catch (final CancellationException | InterruptedException e) {
           handleCancelled();
+          Exceptions.throwUncheckedException(e);
         } catch (final ExecutionException e) {
           handleException(e.getCause());
         } catch (final Throwable e) {
@@ -72,8 +74,7 @@ public abstract class AbstractSwingWorker<B, V> extends SwingWorker<B, V>
 
   @Override
   protected final B doInBackground() throws Exception {
-    this.threadName = Thread.currentThread()
-      .getName()
+    this.threadName = Concurrent.threadName()
       .replace("SwingWorker-pool-", "")
       .replace("thread-", "");
     try {

@@ -28,8 +28,9 @@ import java.util.Comparator;
 import java.util.List;
 
 import org.apache.commons.beanutils.MethodUtils;
-import org.jeometry.common.exception.Exceptions;
-import org.jeometry.common.logging.Logs;
+
+import com.revolsys.exception.Exceptions;
+import com.revolsys.logging.Logs;
 
 /**
  * The JavaBeanUtil is a utility class that provides methods to set/get
@@ -249,10 +250,10 @@ public final class JavaBeanUtil {
       } else if (t instanceof Error) {
         throw (Error)t;
       } else {
-        throw Exceptions.wrap(t);
+        throw Exceptions.toRuntimeException(t);
       }
     } catch (final Exception e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 

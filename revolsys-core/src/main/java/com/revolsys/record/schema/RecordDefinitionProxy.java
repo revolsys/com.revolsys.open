@@ -4,19 +4,25 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 
-import org.jeometry.common.data.identifier.Identifier;
-import org.jeometry.common.io.PathName;
-import org.jeometry.common.io.PathNameProxy;
-
+import com.revolsys.collection.list.ListEx;
+import com.revolsys.collection.list.Lists;
+import com.revolsys.data.identifier.Identifier;
 import com.revolsys.geometry.model.GeometryFactory;
 import com.revolsys.geometry.model.GeometryFactoryProxy;
+import com.revolsys.io.PathName;
+import com.revolsys.io.PathNameProxy;
 import com.revolsys.record.Record;
 import com.revolsys.record.RecordFactory;
 import com.revolsys.record.query.Condition;
 import com.revolsys.record.query.Query;
+import com.revolsys.record.query.TableReference;
+import com.revolsys.record.query.TableReferenceProxy;
+import com.revolsys.record.query.Value;
 import com.revolsys.util.IconNameProxy;
 
-public interface RecordDefinitionProxy extends PathNameProxy, IconNameProxy, GeometryFactoryProxy {
+public interface RecordDefinitionProxy
+  extends PathNameProxy, IconNameProxy, GeometryFactoryProxy, TableReferenceProxy {
+
   default int getFieldCount() {
     final RecordDefinition recordDefinition = getRecordDefinition();
     if (recordDefinition == null) {
@@ -44,10 +50,10 @@ public interface RecordDefinitionProxy extends PathNameProxy, IconNameProxy, Geo
     }
   }
 
-  default List<FieldDefinition> getFieldDefinitions() {
+  default ListEx<FieldDefinition> getFieldDefinitions() {
     final RecordDefinition recordDefinition = getRecordDefinition();
     if (recordDefinition == null) {
-      return Collections.emptyList();
+      return Lists.empty();
     } else {
       return recordDefinition.getFields();
     }
@@ -227,6 +233,7 @@ public interface RecordDefinitionProxy extends PathNameProxy, IconNameProxy, Geo
     }
   }
 
+  @Override
   default <R extends RecordStore> R getRecordStore() {
     final RecordDefinition recordDefinition = getRecordDefinition();
     if (recordDefinition == null) {
@@ -234,6 +241,11 @@ public interface RecordDefinitionProxy extends PathNameProxy, IconNameProxy, Geo
     } else {
       return recordDefinition.getRecordStore();
     }
+  }
+
+  @Override
+  default TableReference getTableReference() {
+    return getRecordDefinition();
   }
 
   /**
@@ -261,12 +273,22 @@ public interface RecordDefinitionProxy extends PathNameProxy, IconNameProxy, Geo
     }
   }
 
+  default boolean isFieldGenerated(final CharSequence name) {
+    final RecordDefinition recordDefinition = getRecordDefinition();
+    if (recordDefinition == null) {
+      return false;
+    } else {
+      return recordDefinition.isFieldGenerated(name);
+    }
+  }
+
   default boolean isGeometryField(final int fieldIndex) {
     final RecordDefinition recordDefinition = getRecordDefinition();
     if (recordDefinition == null) {
       return false;
     } else {
-      return recordDefinition.getGeometryFieldIndexes().contains(fieldIndex);
+      return recordDefinition.getGeometryFieldIndexes()
+        .contains(fieldIndex);
     }
   }
 
@@ -275,7 +297,8 @@ public interface RecordDefinitionProxy extends PathNameProxy, IconNameProxy, Geo
     if (fieldName == null || recordDefinition == null) {
       return false;
     } else {
-      return recordDefinition.getGeometryFieldNames().contains(fieldName);
+      return recordDefinition.getGeometryFieldNames()
+        .contains(fieldName);
     }
   }
 
@@ -306,6 +329,15 @@ public interface RecordDefinitionProxy extends PathNameProxy, IconNameProxy, Geo
     return new Query(recordDefinition);
   }
 
+  default Value newQueryValue(final String name, final Object value) {
+    final var column = getFieldDefinition(name);
+    if (column == null) {
+      return null;
+    } else {
+      return Value.newValue(column, value);
+    }
+  }
+
   default RecordDefinition newRecordDefinition(final Collection<String> fieldNames) {
     final RecordDefinition recordDefinition = getRecordDefinition();
     if (recordDefinition == null) {
@@ -316,5 +348,4 @@ public interface RecordDefinitionProxy extends PathNameProxy, IconNameProxy, Geo
       ;
     }
   }
-
 }

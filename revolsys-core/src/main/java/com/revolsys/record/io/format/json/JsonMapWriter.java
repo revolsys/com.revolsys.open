@@ -4,11 +4,11 @@ import java.io.IOException;
 import java.io.Writer;
 import java.util.Map;
 
-import org.jeometry.common.exception.Exceptions;
-
+import com.revolsys.collection.json.JsonWriterUtil;
+import com.revolsys.exception.Exceptions;
 import com.revolsys.io.AbstractMapWriter;
-import com.revolsys.io.FileUtil;
 import com.revolsys.io.IoConstants;
+import com.revolsys.util.BaseCloseable;
 
 public class JsonMapWriter extends AbstractMapWriter {
   private final boolean indent;
@@ -55,7 +55,7 @@ public class JsonMapWriter extends AbstractMapWriter {
         }
       } catch (final IOException e) {
       } finally {
-        FileUtil.closeSilent(this.out);
+        BaseCloseable.closeSilent(this.out);
         this.out = null;
       }
     }
@@ -108,7 +108,7 @@ public class JsonMapWriter extends AbstractMapWriter {
       JsonWriterUtil.write(this.out, values, indentString, isWriteNulls());
       newLine();
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 

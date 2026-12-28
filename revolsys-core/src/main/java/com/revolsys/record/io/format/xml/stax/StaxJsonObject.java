@@ -3,10 +3,13 @@ package com.revolsys.record.io.format.xml.stax;
 import java.util.Collection;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Supplier;
 
-import com.revolsys.record.io.format.json.JsonList;
-import com.revolsys.record.io.format.json.JsonObject;
-import com.revolsys.record.io.format.json.Jsonable;
+import com.revolsys.collection.json.JsonObject;
+import com.revolsys.collection.json.Jsonable;
+import com.revolsys.collection.list.ListEx;
+import com.revolsys.collection.list.Lists;
+import com.revolsys.data.type.DataTypes;
 import com.revolsys.record.io.format.xml.XmlComplexType;
 import com.revolsys.record.io.format.xml.XmlElement;
 import com.revolsys.record.io.format.xml.XmlSchema;
@@ -48,6 +51,10 @@ public class StaxJsonObject implements Jsonable {
     }
   }
 
+  public <V> V ensureValue(final String key, final Supplier<V> factory) {
+    return this.properties.ensureValue(key, factory);
+  }
+
   @Override
   public boolean equals(final Object o) {
     if (getClass() == o.getClass()) {
@@ -84,8 +91,13 @@ public class StaxJsonObject implements Jsonable {
     }
   }
 
+  public <V> ListEx<V> getList(final CharSequence name) {
+    return this.properties.getTypedValue(name, DataTypes.LIST, ListEx.empty());
+  }
+
   public <V> V getValue(final String name) {
     return this.properties.getValue(name);
+
   }
 
   public <V> V getValue(final String name, final V defaultValue) {
@@ -123,11 +135,8 @@ public class StaxJsonObject implements Jsonable {
         final Object value = handler.handleElementValue(in, callback);
         if (value != null) {
           if (handler.isList()) {
-            JsonList list = StaxJsonObject.this.properties.getValue(name);
-            if (list == null) {
-              list = JsonList.array();
-              addValue(name, list);
-            }
+            final ListEx<Object> list = StaxJsonObject.this.properties.ensureValue(name,
+              Lists.factoryArray());
             list.add(value);
           } else {
             addValue(name, value);

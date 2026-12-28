@@ -3,11 +3,11 @@ package com.revolsys.record.query;
 import java.sql.PreparedStatement;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 
-import org.jeometry.common.data.type.DataType;
-
 import com.revolsys.collection.map.MapEx;
+import com.revolsys.data.type.DataType;
 import com.revolsys.record.schema.RecordStore;
 
 public abstract class AbstractUnaryQueryValue implements QueryValue {
@@ -22,25 +22,25 @@ public abstract class AbstractUnaryQueryValue implements QueryValue {
   }
 
   @Override
-  public void appendDefaultSql(final Query query, final RecordStore recordStore,
-    final Appendable buffer) {
-    this.value.appendSql(query, recordStore, buffer);
+  public void appendDefaultSql(final QueryStatement statement, final RecordStore recordStore,
+    final SqlAppendable buffer) {
+    this.value.appendSql(statement, recordStore, buffer);
   }
 
   @Override
-  public int appendParameters(int index, final PreparedStatement statement) {
+  public int appendParameters(int index, Map<String, Object> parameters, final PreparedStatement statement) {
     if (this.value != null) {
-      index = this.value.appendParameters(index, statement);
+      index = this.value.appendParameters(index, parameters, statement);
     }
     return index;
   }
 
-  protected void appendValue(final StringBuilder sql, final Query query,
-    final RecordStore recordStore) {
+  protected void appendValue(final QueryStatement statement, final RecordStore recordStore,
+    final SqlAppendable sql) {
     if (this.value == null) {
       sql.append("NULL");
     } else {
-      this.value.appendSql(query, recordStore, sql);
+      this.value.appendSql(statement, recordStore, sql);
     }
     sql.append(" ");
   }
@@ -71,6 +71,15 @@ public abstract class AbstractUnaryQueryValue implements QueryValue {
       }
     }
     return false;
+  }
+
+  @Override
+  public ColumnReference getColumn() {
+    if (this.value == null) {
+      return null;
+    } else {
+      return this.value.getColumn();
+    }
   }
 
   @Override

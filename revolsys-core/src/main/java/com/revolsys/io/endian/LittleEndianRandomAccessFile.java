@@ -5,7 +5,7 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.RandomAccessFile;
 
-import org.jeometry.common.exception.Exceptions;
+import com.revolsys.exception.Exceptions;
 
 public class LittleEndianRandomAccessFile implements EndianInputOutput {
 
@@ -15,7 +15,7 @@ public class LittleEndianRandomAccessFile implements EndianInputOutput {
     try {
       this.randomFile = new RandomAccessFile(file, mode);
     } catch (final FileNotFoundException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -23,7 +23,7 @@ public class LittleEndianRandomAccessFile implements EndianInputOutput {
     try {
       this.randomFile = new RandomAccessFile(name, mode);
     } catch (final FileNotFoundException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -32,7 +32,7 @@ public class LittleEndianRandomAccessFile implements EndianInputOutput {
     try {
       this.randomFile.close();
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -45,7 +45,7 @@ public class LittleEndianRandomAccessFile implements EndianInputOutput {
     try {
       return this.randomFile.getFilePointer();
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -89,7 +89,7 @@ public class LittleEndianRandomAccessFile implements EndianInputOutput {
     try {
       this.randomFile.seek(index);
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -98,14 +98,17 @@ public class LittleEndianRandomAccessFile implements EndianInputOutput {
     try {
       this.randomFile.setLength(length);
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
 
   }
 
   @Override
-  public int skipBytes(final int i) throws IOException {
-    return this.randomFile.skipBytes(i);
+  public void skipNBytes(final long totalCount) throws IOException {
+    if (totalCount < 0 || totalCount > Integer.MAX_VALUE) {
+      throw new IllegalArgumentException();
+    }
+    this.randomFile.skipBytes((int)totalCount);
   }
 
   @Override
@@ -113,7 +116,7 @@ public class LittleEndianRandomAccessFile implements EndianInputOutput {
     try {
       this.randomFile.write(b);
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -122,7 +125,7 @@ public class LittleEndianRandomAccessFile implements EndianInputOutput {
     try {
       this.randomFile.write(b, off, len);
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -131,7 +134,7 @@ public class LittleEndianRandomAccessFile implements EndianInputOutput {
     try {
       this.randomFile.write(b);
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -140,7 +143,7 @@ public class LittleEndianRandomAccessFile implements EndianInputOutput {
     try {
       this.randomFile.writeBytes(s);
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -149,7 +152,7 @@ public class LittleEndianRandomAccessFile implements EndianInputOutput {
     try {
       this.randomFile.writeDouble(v);
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -158,7 +161,7 @@ public class LittleEndianRandomAccessFile implements EndianInputOutput {
     try {
       this.randomFile.writeFloat(v);
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -167,7 +170,7 @@ public class LittleEndianRandomAccessFile implements EndianInputOutput {
     try {
       this.randomFile.writeInt(v);
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -220,7 +223,7 @@ public class LittleEndianRandomAccessFile implements EndianInputOutput {
     try {
       this.randomFile.writeLong(v);
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 

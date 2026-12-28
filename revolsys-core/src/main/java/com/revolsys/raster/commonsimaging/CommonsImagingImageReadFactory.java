@@ -5,10 +5,14 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 
-import org.apache.commons.imaging.AbstractImageParser;
-import org.apache.commons.imaging.bytesource.ByteSource;
-import org.jeometry.common.exception.Exceptions;
+import org.apache.commons.imaging.ImageParser;
+import org.apache.commons.imaging.ImageReadException;
+import org.apache.commons.imaging.common.bytesource.ByteSource;
+import org.apache.commons.imaging.common.bytesource.ByteSourceFile;
+import org.apache.commons.imaging.common.bytesource.ByteSourceInputStream;
 
+import com.revolsys.collection.json.JsonObject;
+import com.revolsys.exception.Exceptions;
 import com.revolsys.io.AbstractIoFactory;
 import com.revolsys.raster.BufferedImageReadFactory;
 import com.revolsys.raster.GeoreferencedImage;

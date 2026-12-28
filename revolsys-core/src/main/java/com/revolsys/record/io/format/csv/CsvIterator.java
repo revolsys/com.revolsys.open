@@ -7,11 +7,10 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.NoSuchElementException;
 
-import org.jeometry.common.exception.Exceptions;
+import com.revolsys.exception.Exceptions;
+import com.revolsys.util.BaseCloseable;
 
-import com.revolsys.io.FileUtil;
-
-public class CsvIterator implements Iterator<List<String>>, Iterable<List<String>> {
+public class CsvIterator implements Iterator<List<String>>, Iterable<List<String>>, BaseCloseable {
   private static final int BUFFER_SIZE = 8192;
 
   private final char fieldSeparator;
@@ -54,8 +53,9 @@ public class CsvIterator implements Iterator<List<String>>, Iterable<List<String
    *
    * @throws IOException if the close fails
    */
+  @Override
   public void close() {
-    FileUtil.closeSilent(this.in);
+    BaseCloseable.closeSilent(this.in);
   }
 
   /**

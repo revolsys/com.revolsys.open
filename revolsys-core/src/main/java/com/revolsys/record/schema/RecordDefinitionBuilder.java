@@ -3,12 +3,13 @@ package com.revolsys.record.schema;
 import java.util.Collection;
 import java.util.List;
 
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.data.type.DataTypes;
-import org.jeometry.common.io.PathName;
-
+import com.revolsys.collection.json.JsonObject;
+import com.revolsys.collection.list.ListEx;
 import com.revolsys.collection.list.Lists;
+import com.revolsys.data.type.DataType;
+import com.revolsys.data.type.DataTypes;
 import com.revolsys.geometry.model.GeometryFactory;
+import com.revolsys.io.PathName;
 import com.revolsys.record.code.CodeTable;
 
 public class RecordDefinitionBuilder {
@@ -24,7 +25,7 @@ public class RecordDefinitionBuilder {
   }
 
   public RecordDefinitionBuilder(final RecordDefinitionProxy recordDefinition) {
-    this(recordDefinition.getPathName());
+    this.recordDefinition = new RecordDefinitionImpl(recordDefinition.getPathName());
     addFields(recordDefinition);
     this.recordDefinition.setIdFieldNames(recordDefinition.getIdFieldNames());
     this.recordDefinition.setGeometryFieldName(recordDefinition.getGeometryFieldName());
@@ -33,13 +34,13 @@ public class RecordDefinitionBuilder {
 
   public RecordDefinitionBuilder(final RecordDefinitionProxy recordDefinition,
     final Collection<String> fieldNames) {
-    this(recordDefinition.getPathName());
+    this.recordDefinition = new RecordDefinitionImpl(recordDefinition.getPathName());
     for (final String fieldName : fieldNames) {
       final FieldDefinition fieldDefinition = recordDefinition.getFieldDefinition(fieldName);
       addField(fieldDefinition);
     }
     this.recordDefinition.setIdFieldNames(
-      Lists.filter(recordDefinition.getIdFieldNames(), (name) -> fieldNames.contains(name)));
+      Lists.filter(recordDefinition.getIdFieldNames(), name -> fieldNames.contains(name)));
     this.recordDefinition.setGeometryFieldName(recordDefinition.getGeometryFieldName());
     this.recordDefinition.setGeometryFactory(recordDefinition.getGeometryFactory());
   }
@@ -61,6 +62,15 @@ public class RecordDefinitionBuilder {
   public RecordDefinitionBuilder addField(final FieldDefinition field) {
     this.recordDefinition.addField(field.clone());
     return this;
+  }
+
+  public void addField(final JsonObject fieldConfig) {
+    final FieldDefinition field = new FieldDefinition(fieldConfig);
+    this.addField(field);
+  }
+
+  public RecordDefinitionBuilder addField(final String name) {
+    return addField(name, DataTypes.STRING);
   }
 
   public RecordDefinitionBuilder addField(final String fieldName, final DataType type) {
@@ -98,9 +108,23 @@ public class RecordDefinitionBuilder {
     return this;
   }
 
+  public RecordDefinitionBuilder addFields(ListEx<String> names) {
+    for (final String name : names) {
+      addField(name, DataTypes.STRING);
+    }
+    return this;
+  }
+
   public RecordDefinitionBuilder addFields(final RecordDefinitionProxy recordDefinition) {
     for (final FieldDefinition fieldDefinition : recordDefinition.getFieldDefinitions()) {
       addField(fieldDefinition);
+    }
+    return this;
+  }
+
+  public RecordDefinitionBuilder addFields(final String... names) {
+    for (final String name : names) {
+      addField(name, DataTypes.STRING);
     }
     return this;
   }
@@ -121,6 +145,13 @@ public class RecordDefinitionBuilder {
           required);
         this.recordDefinition.replaceField(field, newField);
       }
+    }
+    return this;
+  }
+
+  public RecordDefinitionBuilder fromJson(final JsonObject schema) {
+    for (final JsonObject fieldConfig : schema.<JsonObject> getList("fields")) {
+      addField(fieldConfig);
     }
     return this;
   }
@@ -161,5 +192,4 @@ public class RecordDefinitionBuilder {
     this.recordDefinition.setPathName(path);
     return this;
   }
-
 }

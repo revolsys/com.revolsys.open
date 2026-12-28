@@ -3,8 +3,6 @@ package com.revolsys.collection.map;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-import org.jeometry.common.collection.map.AbstractDelegatingMap;
-
 import com.revolsys.util.BaseCloneable;
 
 public class DelegatingMap<K, V> extends AbstractDelegatingMap<K, V> implements Cloneable {

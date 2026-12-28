@@ -1,18 +1,22 @@
 package com.revolsys.record.query;
 
-import org.jeometry.common.compare.CompareUtil;
-
 import com.revolsys.collection.map.MapEx;
+import com.revolsys.comparator.CompareUtil;
 
 public class LessThan extends BinaryCondition {
 
   public LessThan(final QueryValue left, final QueryValue right) {
-    super(left, "<", right);
+    super(left, "<", "lt", right);
   }
 
   @Override
   public LessThan clone() {
     return (LessThan)super.clone();
+  }
+
+  @Override
+  public LessThan newCondition(final QueryValue left, final QueryValue right) {
+    return new LessThan(left, right);
   }
 
   @Override

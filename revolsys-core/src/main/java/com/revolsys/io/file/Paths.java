@@ -35,16 +35,15 @@ import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
-import org.jeometry.common.exception.Exceptions;
-import org.jeometry.common.logging.Logs;
-
-import com.revolsys.collection.SimpleValueHolder;
 import com.revolsys.collection.list.Lists;
 import com.revolsys.collection.set.Sets;
+import com.revolsys.collection.value.SimpleValueHolder;
 import com.revolsys.connection.file.FileConnectionManager;
 import com.revolsys.connection.file.FolderConnection;
 import com.revolsys.connection.file.FolderConnectionRegistry;
+import com.revolsys.exception.Exceptions;
 import com.revolsys.io.FileNames;
+import com.revolsys.logging.Logs;
 import com.revolsys.util.Property;
 import com.revolsys.util.UrlUtil;
 
@@ -116,10 +115,10 @@ public interface Paths {
       if (Files.isSymbolicLink(path)) {
         return path;
       } else {
-        throw Exceptions.wrap(e);
+        throw Exceptions.toRuntimeException(e);
       }
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -204,8 +203,9 @@ public interface Paths {
   static boolean deleteFile(final Path path) {
     try {
       return Files.deleteIfExists(path);
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+    } catch (final Throwable e) {
+      Logs.error("Unable to delete file: " + path, e);
+      return false;
     }
   }
 
@@ -214,13 +214,7 @@ public interface Paths {
     try (
       DirectoryStream<Path> newDirectoryStream = Files.newDirectoryStream(path, glob)) {
       for (final Path newDirectoryStreamItem : newDirectoryStream) {
-        try {
-          Files.delete(newDirectoryStreamItem);
-
-        } catch (final Throwable e) {
-          Logs.error("Unable to delete file: " + newDirectoryStreamItem, e);
-          success = false;
-        }
+        success = deleteFile(newDirectoryStreamItem);
       }
     } catch (final Exception e) {
       Logs.error("Unable to delete files: " + path + "  " + glob, e);
@@ -266,7 +260,7 @@ public interface Paths {
       } catch (final NoSuchFileException e) {
         return Collections.emptyList();
       } catch (final IOException e) {
-        throw Exceptions.wrap(e);
+        throw Exceptions.toRuntimeException(e);
       }
     } else {
       return Collections.emptyList();
@@ -287,7 +281,7 @@ public interface Paths {
       } catch (final NoSuchFileException e) {
         return Collections.emptyList();
       } catch (final IOException e) {
-        throw Exceptions.wrap(e);
+        throw Exceptions.toRuntimeException(e);
       }
     } else {
       return Collections.emptyList();
@@ -334,7 +328,8 @@ public interface Paths {
   }
 
   static Path getPath(final Path path) {
-    return path.toAbsolutePath().normalize();
+    return path.toAbsolutePath()
+      .normalize();
   }
 
   static Path getPath(final Path parent, final String path) {
@@ -457,7 +452,8 @@ public interface Paths {
 
   static Date lastModifiedDate(final Path path) {
     try {
-      return new Date(Files.getLastModifiedTime(path).toMillis());
+      return new Date(Files.getLastModifiedTime(path)
+        .toMillis());
     } catch (final IOException e) {
       return new Date(0);
     }
@@ -465,7 +461,8 @@ public interface Paths {
 
   static java.sql.Date lastModifiedDateSql(final Path path) {
     try {
-      return new java.sql.Date(Files.getLastModifiedTime(path).toMillis());
+      return new java.sql.Date(Files.getLastModifiedTime(path)
+        .toMillis());
     } catch (final IOException e) {
       return new java.sql.Date(0);
     }
@@ -473,7 +470,8 @@ public interface Paths {
 
   static Instant lastModifiedInstant(final Path path) {
     try {
-      return Files.getLastModifiedTime(path).toInstant();
+      return Files.getLastModifiedTime(path)
+        .toInstant();
     } catch (final IOException e) {
       return Instant.MIN;
     }
@@ -481,9 +479,20 @@ public interface Paths {
 
   static Instant lastModifiedTimestamp(final Path path) {
     try {
-      return Files.getLastModifiedTime(path).toInstant();
+      return Files.getLastModifiedTime(path)
+        .toInstant();
     } catch (final IOException e) {
       return Instant.EPOCH;
+    }
+  }
+
+  static Stream<Path> listFiles(final Path path) {
+    try {
+      return Files.list(path);
+    } catch (final NoSuchFileException e) {
+      return Stream.empty();
+    } catch (final IOException e) {
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -495,7 +504,8 @@ public interface Paths {
         final Stream<Path> pathStream = Files.list(path)) {
         pathStream.forEach(childPath -> {
           final String fileName = getFileName(childPath);
-          if (pattern.matcher(fileName).matches()) {
+          if (pattern.matcher(fileName)
+            .matches()) {
             paths.add(childPath);
           }
         });
@@ -503,7 +513,7 @@ public interface Paths {
       } catch (final NoSuchFileException e) {
         return Collections.emptyList();
       } catch (final IOException e) {
-        throw Exceptions.wrap(e);
+        throw Exceptions.toRuntimeException(e);
       }
     } else {
       return Collections.emptyList();
@@ -527,7 +537,7 @@ public interface Paths {
     try {
       return Files.newBufferedWriter(path, StandardCharsets.UTF_8);
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -535,7 +545,7 @@ public interface Paths {
     try {
       return Files.newOutputStream(path, OPEN_OPTIONS_NONE);
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -545,9 +555,10 @@ public interface Paths {
 
   static URL toUrl(final Path path) {
     try {
-      return path.toUri().toURL();
+      return path.toUri()
+        .toURL();
     } catch (final MalformedURLException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -608,4 +619,13 @@ public interface Paths {
       Paths.deleteDirectories(tempFile);
     }
   }
+  public static void write(final Path file, final String text) {
+    try {
+      Files.writeString(file, text, StandardOpenOption.CREATE,
+        StandardOpenOption.TRUNCATE_EXISTING);
+    } catch (final IOException e) {
+      throw Exceptions.toRuntimeException(e);
+    }
+  }
+
 }

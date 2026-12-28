@@ -5,8 +5,7 @@ import java.io.IOException;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 
-import org.jeometry.common.exception.Exceptions;
-
+import com.revolsys.exception.Exceptions;
 import com.revolsys.io.EndOfFileException;
 
 public interface EndianInput extends Closeable {
@@ -80,15 +79,6 @@ public interface EndianInput extends Closeable {
       throw new EndOfFileException();
     }
     return (byte)ch;
-  }
-
-  default byte[] readBytes(final int length) throws IOException {
-    final byte[] buffer = new byte[length];
-    if (read(buffer, 0, length) == length) {
-      return buffer;
-    } else {
-      throw new EndOfFileException();
-    }
   }
 
   /**
@@ -253,7 +243,7 @@ public interface EndianInput extends Closeable {
 
       return value;
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -271,7 +261,7 @@ public interface EndianInput extends Closeable {
       }
       return value;
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -291,7 +281,7 @@ public interface EndianInput extends Closeable {
       final int value = (b2 << 8) + b1;
       return (short)value;
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -313,7 +303,7 @@ public interface EndianInput extends Closeable {
       final long value = (b4 << 24) + (b3 << 16) + (b2 << 8) + b1;
       return value;
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -332,7 +322,7 @@ public interface EndianInput extends Closeable {
       }
       return value;
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -345,7 +335,7 @@ public interface EndianInput extends Closeable {
       }
       return (ch1 << 0) + (ch2 << 8);
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -359,6 +349,15 @@ public interface EndianInput extends Closeable {
     return ((long)read() << 56) + ((long)(read() & 255) << 48) + ((long)(read() & 255) << 40)
       + ((long)(read() & 255) << 32) + ((long)(read() & 255) << 24) + ((read() & 255) << 16)
       + ((read() & 255) << 8) + ((read() & 255) << 0);
+  }
+
+  default byte[] readNBytes(final int length) throws IOException {
+    final byte[] buffer = new byte[length];
+    if (read(buffer, 0, length) == length) {
+      return buffer;
+    } else {
+      throw new EndOfFileException();
+    }
   }
 
   /**
@@ -410,13 +409,12 @@ public interface EndianInput extends Closeable {
     return readString(byteCount, StandardCharsets.US_ASCII);
   }
 
-  default int skipBytes(final int byteCount) throws IOException {
+  default void skipNBytes(final long byteCount) throws IOException {
     int i = 0;
     for (; i < byteCount; i++) {
       if (read() == -1) {
-        return i;
+        return;
       }
     }
-    return i;
   }
 }

@@ -1,12 +1,7 @@
 package com.revolsys.record.query;
 
-import java.io.IOException;
-import java.util.Collections;
-import java.util.List;
-
-import org.jeometry.common.exception.Exceptions;
-import org.jeometry.common.io.PathName;
-
+import com.revolsys.collection.list.ListEx;
+import com.revolsys.io.PathName;
 import com.revolsys.jdbc.JdbcUtils;
 import com.revolsys.record.schema.FieldDefinition;
 import com.revolsys.record.schema.RecordDefinition;
@@ -51,50 +46,35 @@ public class TableReferenceImpl implements TableReference {
   }
 
   @Override
-  public void appendColumnPrefix(final Appendable string) {
-    if (this.tableAlias != null) {
-      try {
-        string.append(this.tableAlias);
-        string.append('.');
-      } catch (final IOException e) {
-        Exceptions.throwUncheckedException(e);
-      }
-    }
-  }
-
-  @Override
-  public void appendQueryValue(final Query query, final StringBuilder sql,
+  public void appendQueryValue(final QueryStatement statement, final SqlAppendable sql,
     final QueryValue queryValue) {
     final RecordDefinition recordDefinition = this.recordDefinition;
     if (recordDefinition == null) {
-      queryValue.appendSql(query, null, sql);
+      queryValue.appendSql(statement, null, sql);
     } else {
       final RecordStore recordStore = recordDefinition.getRecordStore();
-      queryValue.appendSql(query, recordStore, sql);
+      queryValue.appendSql(statement, recordStore, sql);
     }
   }
 
   @Override
-  public void appendSelect(final Query query, final Appendable sql, final QueryValue queryValue) {
+  public void appendSelect(final QueryStatement statement, final SqlAppendable sql,
+    final QueryValue queryValue) {
     final RecordDefinition recordDefinition = this.recordDefinition;
     if (recordDefinition == null) {
-      queryValue.appendSelect(query, null, sql);
+      queryValue.appendSelect(statement, statement.getRecordStore(), sql);
     } else {
-      recordDefinition.appendSelect(query, sql, queryValue);
+      recordDefinition.appendSelect(statement, sql, queryValue);
     }
   }
 
   @Override
-  public void appendSelectAll(final Query query, final Appendable sql) {
-    try {
-      if (this.recordDefinition == null) {
-        appendColumnPrefix(sql);
-        sql.append('*');
-      } else {
-        this.recordDefinition.appendSelectAll(query, sql);
-      }
-    } catch (final IOException e) {
-      Exceptions.throwUncheckedException(e);
+  public void appendSelectAll(final QueryStatement statement, final SqlAppendable sql) {
+    if (this.recordDefinition == null) {
+      appendColumnPrefix(sql);
+      sql.append('*');
+    } else {
+      this.recordDefinition.appendSelectAll(statement, sql);
     }
   }
 
@@ -108,10 +88,10 @@ public class TableReferenceImpl implements TableReference {
   }
 
   @Override
-  public List<FieldDefinition> getFields() {
+  public ListEx<FieldDefinition> getFields() {
     final RecordDefinition recordDefinition = getRecordDefinition();
     if (recordDefinition == null) {
-      return Collections.emptyList();
+      return ListEx.empty();
     } else {
       return recordDefinition.getFields();
     }

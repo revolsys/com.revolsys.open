@@ -1,6 +1,5 @@
 package com.revolsys.record.query;
 
-import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
@@ -8,10 +7,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.data.type.DataTypes;
-
 import com.revolsys.collection.map.MapEx;
+import com.revolsys.data.type.DataType;
+import com.revolsys.data.type.DataTypes;
 import com.revolsys.geometry.model.BoundingBox;
 import com.revolsys.geometry.model.BoundingBoxProxy;
 import com.revolsys.geometry.model.editor.BoundingBoxEditor;
@@ -27,7 +25,8 @@ import com.revolsys.record.schema.RecordDefinition;
 import com.revolsys.record.schema.RecordStore;
 import com.revolsys.util.Property;
 
-public interface QueryValue extends Cloneable {
+public interface QueryValue extends Cloneable, SqlAppendParameters {
+
   static <V extends QueryValue> List<V> cloneQueryValues(final TableReference oldTable,
     final TableReference newTable, final List<V> values) {
     final List<V> clonedValues = new ArrayList<>();
@@ -101,6 +100,18 @@ public interface QueryValue extends Cloneable {
     }
   }
 
+  static Object getValueFromResultSet(final RecordDefinition recordDefinition, final int fieldIndex,
+    final String name, final ResultSet resultSet, final ColumnIndexes indexes,
+    final boolean internStrings) throws SQLException {
+    final FieldDefinition field = recordDefinition.getField(name);
+    if (field == null) {
+      return null;
+    } else {
+      return field.getValueFromResultSet(recordDefinition, fieldIndex, resultSet, indexes,
+        internStrings);
+    }
+  }
+
   static Condition parseWhere(final RecordDefinition recordDefinition, final String whereClause) {
     if (Property.hasValue(whereClause)) {
       final SqlParser parser = new JSqlParser(recordDefinition);
@@ -117,31 +128,47 @@ public interface QueryValue extends Cloneable {
     return recordStore.addField(recordDefinition, metaData, columnIndex);
   }
 
-  default void appendDefaultSelect(final Query query, final RecordStore recordStore,
-    final Appendable sql) {
-    recordStore.appendQueryValue(query, sql, this);
-  }
-
-  void appendDefaultSql(Query query, RecordStore recordStore, Appendable sql);
-
-  // TODO wrap in a more generic structure
-  int appendParameters(int index, PreparedStatement statement);
-
-  default void appendSelect(final Query query, final RecordStore recordStore,
-    final Appendable sql) {
+  default void appendDefaultSelect(final QueryStatement statement, final RecordStore recordStore,
+    final SqlAppendable sql) {
     if (recordStore == null) {
-      appendDefaultSelect(query, null, sql);
+      appendDefaultSql(statement, null, sql);
     } else {
-      recordStore.appendSelect(query, sql, this);
+      recordStore.appendQueryValue(statement, sql, this);
     }
   }
 
-  default void appendSql(final Query query, final RecordStore recordStore, final Appendable sql) {
+  void appendDefaultSql(QueryStatement statement, RecordStore recordStore, SqlAppendable sql);
+
+  default void appendOData(final StringBuilder s) {
+    throw new UnsupportedOperationException(
+      getClass().getSimpleName() + " Doesn't yet support odata");
+  }
+
+  default void appendSelect(final QueryStatement statement, final RecordStore recordStore,
+    final SqlAppendable sql) {
     if (recordStore == null) {
-      appendDefaultSql(query, null, sql);
+      appendDefaultSelect(statement, null, sql);
     } else {
-      recordStore.appendQueryValue(query, sql, this);
+      recordStore.appendSelect(statement, sql, this);
     }
+  }
+
+  default void appendSql(final QueryStatement statement, final RecordStore recordStore,
+    final SqlAppendable sql) {
+    if (recordStore == null) {
+      appendDefaultSql(statement, null, sql);
+    } else {
+      recordStore.appendQueryValue(statement, sql, this);
+    }
+  }
+
+  default void appendSql(final QueryStatement statement, final SqlAppendable sql) {
+    final var recordStore = statement.getRecordStore();
+    appendSql(statement, recordStore, sql);
+  }
+
+  default Cast cast(final String typeName) {
+    return new Cast(this, typeName);
   }
 
   default void changeRecordDefinition(final RecordDefinition oldRecordDefinition,
@@ -156,6 +183,14 @@ public interface QueryValue extends Cloneable {
   }
 
   QueryValue clone(TableReference oldTable, TableReference newTable);
+
+  default ColumnReference getColumn() {
+    return null;
+  }
+
+  default ColumnReference getColumn(final CharSequence name) {
+    return null;
+  }
 
   default int getFieldIndex() {
     return -1;
@@ -178,16 +213,44 @@ public interface QueryValue extends Cloneable {
   }
 
   default Object getValueFromResultSet(final RecordDefinition recordDefinition,
-    final ResultSet resultSet, final ColumnIndexes indexes, final boolean internStrings)
-    throws SQLException {
-    throw new UnsupportedOperationException("getValueFromResultSet not implemented");
+    final int fieldIndex, final ResultSet resultSet, final ColumnIndexes indexes,
+    final boolean internStrings) throws SQLException {
+    final var field = recordDefinition.getField(fieldIndex);
+    return field.getValueFromResultSet(recordDefinition, fieldIndex, resultSet, indexes,
+      internStrings);
   }
 
-  default void setFieldDefinition(final FieldDefinition fieldDefinition) {
+  default Parenthesis parenthesis() {
+    return new Parenthesis(this);
+  }
+
+  default void setColumn(final ColumnReference column) {
+  }
+
+  default QueryValue toAlias(final String alias) {
+    if (Property.hasValue(alias)) {
+      return new Alias(this, alias);
+    } else {
+      return this;
+    }
+  }
+
+  default AliasColumnReference toAliasColumn(final String alias) {
+    return new AliasColumnReference(alias, getColumn());
+  }
+
+  default QueryValue toCast(final String type) {
+    return new Cast(this, type);
   }
 
   default String toFormattedString() {
     return toString();
+  }
+
+  default String toOdata() {
+    final var s = new StringBuilder();
+    appendOData(s);
+    return s.toString();
   }
 
   @SuppressWarnings("unchecked")
@@ -196,5 +259,4 @@ public interface QueryValue extends Cloneable {
     final java.util.function.Function<QueryValue, QueryValue> valueHandler) {
     return (QV)this;
   }
-
 }

@@ -5,28 +5,29 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Map;
 
-import org.jeometry.common.data.type.DataTypes;
-
+import com.revolsys.data.type.DataTypes;
 import com.revolsys.record.query.ColumnIndexes;
 import com.revolsys.record.schema.RecordDefinition;
 
 public class JdbcLongFieldDefinition extends JdbcFieldDefinition {
   public JdbcLongFieldDefinition(final String dbName, final String name, final int sqlType,
-    final boolean required, final String description, final Map<String, Object> properties) {
-    super(dbName, name, DataTypes.LONG, sqlType, 20, 0, required, description, properties);
+    final String dbDataType, final boolean required, final String description,
+    final Map<String, Object> properties) {
+    super(dbName, name, DataTypes.LONG, sqlType, dbDataType, 20, 0, required, description,
+      properties);
   }
 
   @Override
   public JdbcLongFieldDefinition clone() {
     final JdbcLongFieldDefinition clone = new JdbcLongFieldDefinition(getDbName(), getName(),
-      getSqlType(), isRequired(), getDescription(), getProperties());
+      getSqlType(), getDbDataType(), isRequired(), getDescription(), getProperties());
     postClone(clone);
     return clone;
   }
 
   @Override
   public Object getValueFromResultSet(final RecordDefinition recordDefinition,
-    final ResultSet resultSet, final ColumnIndexes indexes, final boolean internStrings)
+    int fieldIndex, final ResultSet resultSet, final ColumnIndexes indexes, final boolean internStrings)
     throws SQLException {
     final long value = resultSet.getLong(indexes.incrementAndGet());
     if (resultSet.wasNull()) {

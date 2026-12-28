@@ -5,11 +5,11 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.Map;
 
-import org.jeometry.common.data.type.DataTypes;
-
+import com.revolsys.data.type.DataTypes;
 import com.revolsys.jdbc.field.JdbcFieldDefinition;
 import com.revolsys.record.Record;
 import com.revolsys.record.query.ColumnIndexes;
+import com.revolsys.record.query.SqlAppendable;
 import com.revolsys.record.schema.RecordDefinition;
 import com.revolsys.record.schema.RecordDefinitionImpl;
 
@@ -45,7 +45,7 @@ public class ArcSdeObjectIdJdbcFieldDefinition extends JdbcFieldDefinition {
   public ArcSdeObjectIdJdbcFieldDefinition(final String dbName, final String name,
     final String description, final Map<String, Object> properties, final String schemaName,
     final long registrationId) {
-    super(dbName, name, DataTypes.INT, -1, 19, 0, true, description, properties);
+    super(dbName, name, DataTypes.INT, -1, "int", 19, 0, true, description, properties);
     this.schemaName = schemaName;
     this.registrationId = registrationId;
   }
@@ -55,7 +55,7 @@ public class ArcSdeObjectIdJdbcFieldDefinition extends JdbcFieldDefinition {
    * function.
    */
   @Override
-  public void addInsertStatementPlaceHolder(final StringBuilder sql, final boolean generateKeys) {
+  public void addInsertStatementPlaceHolder(final SqlAppendable sql, final boolean generateKeys) {
     sql.append(" sde.version_user_ddl.next_row_id('");
     sql.append(this.schemaName);
     sql.append("', ");
@@ -71,7 +71,7 @@ public class ArcSdeObjectIdJdbcFieldDefinition extends JdbcFieldDefinition {
 
   @Override
   public Object getValueFromResultSet(final RecordDefinition recordDefinition,
-    final ResultSet resultSet, final ColumnIndexes indexes, final boolean internStrings)
+    int fieldIndex, final ResultSet resultSet, final ColumnIndexes indexes, final boolean internStrings)
     throws SQLException {
     return resultSet.getInt(indexes.incrementAndGet());
   }

@@ -1,20 +1,18 @@
 package com.revolsys.oracle.recordstore.field;
 
-import java.io.IOException;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
 import java.util.Collections;
 
-import org.jeometry.common.data.type.DataTypes;
-import org.jeometry.common.exception.Exceptions;
-
+import com.revolsys.data.type.DataTypes;
 import com.revolsys.jdbc.field.JdbcFieldDefinition;
 import com.revolsys.record.Record;
 import com.revolsys.record.RecordState;
 import com.revolsys.record.query.ColumnIndexes;
-import com.revolsys.record.query.Query;
+import com.revolsys.record.query.QueryStatement;
+import com.revolsys.record.query.SqlAppendable;
 import com.revolsys.record.schema.RecordDefinition;
 import com.revolsys.record.schema.RecordStore;
 
@@ -22,32 +20,25 @@ import oracle.sql.ROWID;
 
 public class OracleJdbcRowIdFieldDefinition extends JdbcFieldDefinition {
   public OracleJdbcRowIdFieldDefinition() {
-    super("rowid", "ORACLE_ROWID", DataTypes.STRING, Types.ROWID, 18, 0, true, "Row identifier",
-      Collections.emptyMap());
+    super("rowid", "ORACLE_ROWID", DataTypes.STRING, Types.ROWID, "rowid", 18, 0, true,
+      "Row identifier", Collections.emptyMap());
   }
 
   @Override
-  public void addInsertStatementPlaceHolder(final StringBuilder sql, final boolean generateKeys) {
+  public void addInsertStatementPlaceHolder(final SqlAppendable sql, final boolean generateKeys) {
   }
 
   @Override
-  public void addStatementPlaceHolder(final Appendable sql) {
-    try {
-      sql.append("chartorowid(");
-      super.addStatementPlaceHolder(sql);
-      sql.append(")");
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
-    }
+  public void addStatementPlaceHolder(final SqlAppendable sql) {
+    sql.append("chartorowid(");
+    super.addStatementPlaceHolder(sql);
+    sql.append(")");
   }
 
   @Override
-  public void appendSelect(final Query query, final RecordStore recordStore, final Appendable sql) {
-    try {
-      sql.append(" \"ORACLE_ROWID\"");
-    } catch (final IOException e) {
-      throw Exceptions.wrap(e);
-    }
+  public void appendSelect(final QueryStatement statement, final RecordStore recordStore,
+    final SqlAppendable sql) {
+    sql.append(" \"ORACLE_ROWID\"");
   }
 
   @Override
@@ -59,7 +50,7 @@ public class OracleJdbcRowIdFieldDefinition extends JdbcFieldDefinition {
 
   @Override
   public Object getValueFromResultSet(final RecordDefinition recordDefinition,
-    final ResultSet resultSet, final ColumnIndexes indexes, final boolean internStrings)
+    int fieldIndex, final ResultSet resultSet, final ColumnIndexes indexes, final boolean internStrings)
     throws SQLException {
     final ROWID rowId = (ROWID)resultSet.getRowId(indexes.incrementAndGet());
     if (rowId == null) {

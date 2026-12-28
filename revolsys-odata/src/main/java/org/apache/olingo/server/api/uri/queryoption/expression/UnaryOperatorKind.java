@@ -41,14 +41,15 @@ public enum UnaryOperatorKind {
    */
   public static UnaryOperatorKind get(final String operator) {
     for (final UnaryOperatorKind op : UnaryOperatorKind.values()) {
-      if (op.toString().equals(operator)) {
+      if (op.toString()
+        .equals(operator)) {
         return op;
       }
     }
     return null;
   }
 
-  private String syntax;
+  private final String syntax;
 
   /**
    * Constructor for enumeration value

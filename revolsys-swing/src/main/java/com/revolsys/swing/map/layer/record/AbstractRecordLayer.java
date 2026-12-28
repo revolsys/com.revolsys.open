@@ -41,23 +41,21 @@ import javax.swing.JOptionPane;
 import javax.swing.JScrollPane;
 import javax.swing.undo.UndoableEdit;
 
-import org.jeometry.common.compare.CompareUtil;
-import org.jeometry.common.data.identifier.Identifier;
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.data.type.DataTypes;
-import org.jeometry.common.io.PathName;
-import org.jeometry.common.logging.Logs;
 import org.springframework.expression.EvaluationContext;
 import org.springframework.expression.Expression;
 import org.springframework.expression.spel.standard.SpelExpressionParser;
 import org.springframework.expression.spel.support.StandardEvaluationContext;
-import org.springframework.transaction.PlatformTransactionManager;
 
 import com.revolsys.collection.EmptyReference;
+import com.revolsys.collection.json.JsonObject;
 import com.revolsys.collection.list.Lists;
 import com.revolsys.collection.map.MapEx;
 import com.revolsys.collection.map.Maps;
 import com.revolsys.collection.set.Sets;
+import com.revolsys.comparator.CompareUtil;
+import com.revolsys.data.identifier.Identifier;
+import com.revolsys.data.type.DataType;
+import com.revolsys.data.type.DataTypes;
 import com.revolsys.geometry.index.RecordSpatialIndex;
 import com.revolsys.geometry.index.SpatialIndex;
 import com.revolsys.geometry.index.rstartree.RStarTree;
@@ -70,9 +68,9 @@ import com.revolsys.geometry.model.LineString;
 import com.revolsys.geometry.model.Point;
 import com.revolsys.geometry.model.editor.BoundingBoxEditor;
 import com.revolsys.geometry.util.RectangleUtil;
-import com.revolsys.io.BaseCloseable;
-import com.revolsys.io.FileUtil;
+import com.revolsys.io.PathName;
 import com.revolsys.io.map.MapObjectFactory;
+import com.revolsys.logging.Logs;
 import com.revolsys.record.ArrayRecord;
 import com.revolsys.record.Record;
 import com.revolsys.record.RecordFactory;
@@ -84,7 +82,6 @@ import com.revolsys.record.io.RecordIo;
 import com.revolsys.record.io.RecordReader;
 import com.revolsys.record.io.RecordWriter;
 import com.revolsys.record.io.RecordWriterFactory;
-import com.revolsys.record.io.format.json.JsonObject;
 import com.revolsys.record.property.DirectionalFields;
 import com.revolsys.record.query.Condition;
 import com.revolsys.record.query.OrderBy;
@@ -93,7 +90,6 @@ import com.revolsys.record.query.Query;
 import com.revolsys.record.query.QueryValue;
 import com.revolsys.record.schema.FieldDefinition;
 import com.revolsys.record.schema.RecordDefinition;
-import com.revolsys.record.schema.RecordStore;
 import com.revolsys.spring.resource.ByteArrayResource;
 import com.revolsys.spring.resource.PathResource;
 import com.revolsys.spring.resource.Resource;
@@ -153,7 +149,9 @@ import com.revolsys.swing.preferences.PreferenceFields;
 import com.revolsys.swing.table.BaseJTable;
 import com.revolsys.swing.undo.MultipleUndo;
 import com.revolsys.swing.undo.SetRecordFieldValueUndo;
+import com.revolsys.transaction.TransactionBuilder;
 import com.revolsys.transaction.Transactionable;
+import com.revolsys.util.BaseCloseable;
 import com.revolsys.util.PreferenceKey;
 import com.revolsys.util.Preferences;
 import com.revolsys.util.Property;
@@ -738,7 +736,7 @@ public abstract class AbstractRecordLayer extends AbstractLayer implements
 
   public void cancelChanges() {
     try {
-      synchronized (this.getSync()) {
+      synchronized (getSync()) {
         boolean cancelled = true;
         try (
           BaseCloseable eventsEnabled = eventsDisabled()) {
@@ -1391,7 +1389,7 @@ public abstract class AbstractRecordLayer extends AbstractLayer implements
               }
             }
           } finally {
-            FileUtil.closeSilent(reader);
+            BaseCloseable.closeSilent(reader);
           }
           if (geometry == null) {
             if (alert) {
@@ -1742,16 +1740,6 @@ public abstract class AbstractRecordLayer extends AbstractLayer implements
     return getProperty("snapLayers", Collections.<String> emptyList());
   }
 
-  @Override
-  public PlatformTransactionManager getTransactionManager() {
-    final RecordStore recordStore = getRecordStore();
-    if (recordStore == null) {
-      return null;
-    } else {
-      return recordStore.getTransactionManager();
-    }
-  }
-
   public Collection<String> getUserReadOnlyFieldNames() {
     return Collections.unmodifiableSet(this.userReadOnlyFieldNames);
   }
@@ -2047,40 +2035,42 @@ public abstract class AbstractRecordLayer extends AbstractLayer implements
       } else if (ClipboardUtil
         .isDataFlavorAvailable(RecordReaderTransferable.RECORD_READER_FLAVOR)) {
         return true;
-      } else if (ClipboardUtil.isDataFlavorAvailable(DataFlavor.stringFlavor)) {
-        final String string = ClipboardUtil.getContents(DataFlavor.stringFlavor);
-        if (Property.hasValue(string)) {
-          int lineIndex = string.indexOf('\n');
-          if (lineIndex == -1) {
-            lineIndex = string.indexOf('\r');
-          }
-          if (lineIndex != -1) {
-            final String line = string.substring(0, lineIndex).trim();
-            String fieldName;
-            final int tabIndex = line.indexOf('\t');
-            if (tabIndex != -1) {
-              fieldName = line.substring(0, tabIndex);
+      } else {
+        if (ClipboardUtil.isDataFlavorAvailable(DataFlavor.stringFlavor)) {
+          final String string = ClipboardUtil.getContents(DataFlavor.stringFlavor);
+          if (Property.hasValue(string)) {
+            int lineIndex = string.indexOf('\n');
+            if (lineIndex == -1) {
+              lineIndex = string.indexOf('\r');
+            }
+            if (lineIndex != -1) {
+              final String line = string.substring(0, lineIndex).strip();
+              String fieldName;
+              final int tabIndex = line.indexOf('\t');
+              if (tabIndex != -1) {
+                fieldName = line.substring(0, tabIndex);
 
-            } else {
-              final int commaIndex = line.indexOf(',');
-              if (commaIndex != -1) {
-                fieldName = line.substring(0, commaIndex);
               } else {
-                fieldName = line;
+                final int commaIndex = line.indexOf(',');
+                if (commaIndex != -1) {
+                  fieldName = line.substring(0, commaIndex);
+                } else {
+                  fieldName = line;
+                }
+              }
+              if (fieldName.startsWith("\"")) {
+                fieldName = fieldName.substring(1);
+              }
+              if (fieldName.endsWith("\"")) {
+                fieldName = fieldName.substring(0, fieldName.length() - 1);
+              }
+              if (getRecordDefinition().hasField(fieldName)) {
+                return true;
               }
             }
-            if (fieldName.startsWith("\"")) {
-              fieldName = fieldName.substring(1);
-            }
-            if (fieldName.endsWith("\"")) {
-              fieldName = fieldName.substring(0, fieldName.length() - 1);
-            }
-            if (getRecordDefinition().hasField(fieldName)) {
+            if (canPasteGeometry()) {
               return true;
             }
-          }
-          if (canPasteGeometry()) {
-            return true;
           }
         }
       }
@@ -2214,14 +2204,16 @@ public abstract class AbstractRecordLayer extends AbstractLayer implements
   public boolean isReadOnly() {
     if (super.isReadOnly()) {
       return true;
-    } else if (this.canAddRecords && hasPermission("INSERT")) {
-      return false;
-    } else if (this.canDeleteRecords && hasPermission("DELETE")) {
-      return false;
-    } else if (this.canEditRecords && hasPermission("UPDATE")) {
-      return false;
     } else {
-      return true;
+      if (this.canAddRecords && hasPermission("INSERT")) {
+        return false;
+      } else if (this.canDeleteRecords && hasPermission("DELETE")) {
+        return false;
+      } else if (this.canEditRecords && hasPermission("UPDATE")) {
+        return false;
+      } else {
+        return true;
+      }
     }
   }
 
@@ -2450,15 +2442,11 @@ public abstract class AbstractRecordLayer extends AbstractLayer implements
     return new RecordSpatialIndex<>(spatialIndex);
   }
 
-  protected LayerRecord newSplitRecord(final Record record, final JsonObject newValues) {
-    return newLayerRecord(newValues);
-  }
-
-  protected JsonObject newSplitValues(final LayerRecord oldRecord, final LineString oldLine,
-    final Point splitPoint, final LineString newLine) {
+  protected Map<String, Object> newSplitValues(final LayerRecord oldRecord,
+    final LineString oldLine, final Point splitPoint, final LineString newLine) {
     final DirectionalFields directionalFields = DirectionalFields.getProperty(oldRecord);
-    final JsonObject values1 = directionalFields.newSplitValues(oldRecord, oldLine, splitPoint,
-      newLine);
+    final Map<String, Object> values1 = directionalFields.newSplitValues(oldRecord, oldLine,
+      splitPoint, newLine);
     return values1;
   }
 
@@ -3029,7 +3017,7 @@ public abstract class AbstractRecordLayer extends AbstractLayer implements
           }
         }
       }
-      synchronized (this.getSync()) {
+      synchronized (getSync()) {
         super.setEditable(editable);
         setCanAddRecords(this.canAddRecords);
         setCanDeleteRecords(this.canDeleteRecords);
@@ -3153,7 +3141,7 @@ public abstract class AbstractRecordLayer extends AbstractLayer implements
     }
     super.setProperties(properties);
     final Predicate<MapEx> predicate = AbstractRecordLayerRenderer.getFilter(this,
-      JsonObject.hash(properties));
+      (MapEx)properties);
     if (predicate instanceof RecordDefinitionSqlFilter) {
       final RecordDefinitionSqlFilter sqlFilter = (RecordDefinitionSqlFilter)predicate;
       setWhere(sqlFilter.getQuery());
@@ -3483,11 +3471,11 @@ public abstract class AbstractRecordLayer extends AbstractLayer implements
       saveChanges(record);
       return Collections.singletonList(record);
     } else {
-      final JsonObject values1 = newSplitValues(record, line, point, line1);
-      final LayerRecord record1 = newSplitRecord(record, values1);
+      final Map<String, Object> values1 = newSplitValues(record, line, point, line1);
+      final LayerRecord record1 = newLayerRecord(values1);
 
-      final JsonObject values2 = newSplitValues(record, line, point, line2);
-      final LayerRecord record2 = newSplitRecord(record, values2);
+      final Map<String, Object> values2 = newSplitValues(record, line, point, line2);
+      final LayerRecord record2 = newLayerRecord(values2);
 
       addSelectedRecords(record1, record2);
 
@@ -3543,6 +3531,11 @@ public abstract class AbstractRecordLayer extends AbstractLayer implements
       addToMap(map, "filter", filter);
     }
     return map;
+  }
+
+  @Override
+  public TransactionBuilder transaction() {
+    return getRecordStore().transaction();
   }
 
   public void unHighlightRecords(final Collection<? extends LayerRecord> records) {

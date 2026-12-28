@@ -18,16 +18,25 @@ import javax.xml.stream.XMLStreamWriter;
 import javax.xml.stream.util.StreamReaderDelegate;
 
 import org.apache.commons.io.input.XmlStreamReader;
-import org.jeometry.common.exception.Exceptions;
 
-import com.revolsys.io.BaseCloseable;
-import com.revolsys.record.io.format.json.JsonObject;
+import com.ctc.wstx.stax.WstxInputFactory;
+import com.revolsys.collection.json.JsonObject;
+import com.revolsys.exception.Exceptions;
 import com.revolsys.record.io.format.xml.XmlNameProxy;
 import com.revolsys.spring.resource.Resource;
+import com.revolsys.util.BaseCloseable;
 import com.revolsys.util.Property;
 
 public class StaxReader extends StreamReaderDelegate implements BaseCloseable {
   private static final XMLInputFactory FACTORY = XMLInputFactory.newInstance();
+
+  static {
+    if (FACTORY instanceof final WstxInputFactory wstx) {
+      final var config = wstx.getConfig();
+      config.doAllowXml11EscapedCharsInXml10(true);
+      config.enableXml11(true);
+    }
+  }
 
   public static StaxReader newXmlReader(final InputStream inputStream) {
     return newXmlReader(FACTORY, inputStream);
@@ -96,12 +105,12 @@ public class StaxReader extends StreamReaderDelegate implements BaseCloseable {
 
   private void appendName(final StringBuilder builder, final String prefix, final String uri,
     final String localName) {
-    if (uri != null && !"".equals(uri)) {
-      builder.append("['");
-      builder.append(uri);
-      builder.append("']:");
-    }
-    if (prefix != null) {
+    // if (uri != null && !"".equals(uri)) {
+    // builder.append("['");
+    // builder.append(uri);
+    // builder.append("']:");
+    // }
+    if (prefix != null && !"".equals(prefix)) {
       builder.append(prefix + ":");
     }
     if (localName != null) {
@@ -114,9 +123,9 @@ public class StaxReader extends StreamReaderDelegate implements BaseCloseable {
     final String uri = getNamespaceURI(index);
     builder.append(' ');
     if (prefix == null) {
-      builder.append("xmlns='" + uri + "'");
+      builder.append("xmlns=\"" + uri + "\"");
     } else {
-      builder.append("xmlns:" + prefix + "='" + uri + "'");
+      builder.append("xmlns:" + prefix + "=\"" + uri + "\"");
     }
   }
 
@@ -132,6 +141,100 @@ public class StaxReader extends StreamReaderDelegate implements BaseCloseable {
       super.close();
     } catch (final XMLStreamException e) {
     }
+  }
+
+  public String getAsText() {
+    final StringBuilder builder = new StringBuilder();
+    if (getEventType() == XMLStreamConstants.START_ELEMENT) {
+      builder.append("<");
+      appendName(builder);
+      appendNamespaces(builder);
+      appendAttributes(builder);
+      builder.append(">");
+      final int depth = this.depth;
+      while (next() != XMLStreamConstants.END_DOCUMENT && getDepth() >= depth) {
+        switch (getEventType()) {
+          case START_ELEMENT:
+            builder.append("<");
+            appendName(builder);
+            appendNamespaces(builder);
+            appendAttributes(builder);
+            builder.append(">");
+          break;
+          case END_ELEMENT:
+            builder.append("</");
+            appendName(builder);
+            builder.append(">");
+          break;
+          case SPACE:
+          case CHARACTERS: {
+            final int start = getTextStart();
+            final int length = getTextLength();
+            final String s = new String(getTextCharacters(), start, length);
+            builder.append(s);
+          }
+          break;
+          case PROCESSING_INSTRUCTION:
+            builder.append("<?");
+            if (hasText()) {
+              builder.append(getText());
+            }
+            builder.append("?>");
+          break;
+          case CDATA: {
+            builder.append("<![CDATA[");
+            final int start = getTextStart();
+            final int length = getTextLength();
+            final String s = new String(getTextCharacters(), start, length);
+            builder.append(s);
+            builder.append("]]>");
+          }
+          break;
+          case COMMENT:
+            builder.append("<!--");
+            if (hasText()) {
+              builder.append(getText());
+            }
+            builder.append("-->");
+          break;
+          case ENTITY_REFERENCE:
+            builder.append(getLocalName() + "=");
+            if (hasText()) {
+              builder.append("[" + getText() + "]");
+            }
+          break;
+          case START_DOCUMENT:
+            builder.append("<?xml");
+            builder.append(" version='" + getVersion() + "'");
+            builder.append(" encoding='" + getCharacterEncodingScheme() + "'");
+            if (isStandalone()) {
+              builder.append(" standalone='yes'");
+            } else {
+              builder.append(" standalone='no'");
+            }
+            builder.append("?>");
+          break;
+
+          case ATTRIBUTE:
+            return "";
+          case DTD:
+            return "";
+          case END_DOCUMENT:
+            return "";
+          case ENTITY_DECLARATION:
+            return "";
+          case NAMESPACE:
+            return "";
+          case NOTATION_DECLARATION:
+            return "";
+          default:
+        }
+      }
+    }
+    builder.append("</");
+    appendName(builder);
+    builder.append(">");
+    return builder.toString();
   }
 
   public String getAttribute(final QName typePath) {
@@ -474,7 +577,8 @@ public class StaxReader extends StreamReaderDelegate implements BaseCloseable {
    * @param parser The STAX XML
    */
   public void skipToEndElementByLocalName(final QName name) {
-    while (!isEndElement() || !getName().getLocalPart().equals(name.getLocalPart())) {
+    while (!isEndElement() || !getName().getLocalPart()
+      .equals(name.getLocalPart())) {
       next();
       if (getEventType() == XMLStreamConstants.START_ELEMENT
         || getEventType() == XMLStreamConstants.END_ELEMENT) {
