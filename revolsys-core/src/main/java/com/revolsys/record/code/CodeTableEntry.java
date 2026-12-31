@@ -4,11 +4,10 @@ import java.util.Collections;
 import java.util.List;
 import java.util.function.Consumer;
 
-import org.jeometry.common.data.identifier.Code;
-import org.jeometry.common.data.identifier.Identifier;
-import org.jeometry.common.data.type.DataType;
-import org.jeometry.common.data.type.DataTypes;
-
+import com.revolsys.data.identifier.Code;
+import com.revolsys.data.identifier.Identifier;
+import com.revolsys.data.type.DataType;
+import com.revolsys.data.type.DataTypes;
 import com.revolsys.util.Property;
 import com.revolsys.util.Strings;
 

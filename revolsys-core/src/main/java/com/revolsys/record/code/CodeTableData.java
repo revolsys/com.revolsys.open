@@ -10,10 +10,9 @@ import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
 
-import org.jeometry.common.data.identifier.Identifier;
-import org.jeometry.common.number.Numbers;
-
+import com.revolsys.data.identifier.Identifier;
 import com.revolsys.io.BaseCloseable;
+import com.revolsys.number.Numbers;
 
 public class CodeTableData implements BaseCloseable, Cloneable {
 

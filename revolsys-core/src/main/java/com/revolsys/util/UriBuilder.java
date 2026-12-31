@@ -13,13 +13,13 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.ListIterator;
 
-import org.apache.hc.core5.http.NameValuePair;
-import org.apache.hc.core5.http.message.BasicNameValuePair;
-import org.apache.hc.core5.http.message.ParserCursor;
-import org.apache.hc.core5.net.InetAddressUtils;
-import org.apache.hc.core5.util.CharArrayBuffer;
-import org.apache.hc.core5.util.TextUtils;
-import org.apache.hc.core5.util.Tokenizer;
+import org.apache.http.NameValuePair;
+import org.apache.http.conn.util.InetAddressUtils;
+import org.apache.http.message.BasicNameValuePair;
+import org.apache.http.message.ParserCursor;
+import org.apache.http.message.TokenParser;
+import org.apache.http.util.CharArrayBuffer;
+import org.apache.http.util.TextUtils;
 
 /**
  * Builder for {@link URI} instances.
@@ -253,7 +253,6 @@ public class UriBuilder {
   public UriBuilder addParameter(final String param, final String value) {
     if (this.queryParams == null) {
       this.queryParams = new ArrayList<>();
-      this.queryParams = new ArrayList<>();
     }
     this.queryParams.add(new BasicNameValuePair(param, value));
     this.encodedQuery = null;
@@ -359,7 +358,7 @@ public class UriBuilder {
           appendUrlEncode(sb, this.userInfo, USERINFO, false);
           sb.append("@");
         }
-        if (InetAddressUtils.isIPv6(this.host)) {
+        if (InetAddressUtils.isIPv6Address(this.host)) {
           sb.append("[").append(this.host).append("]");
         } else {
           sb.append(this.host);
@@ -546,21 +545,22 @@ public class UriBuilder {
     if (query != null && !query.isEmpty()) {
       final CharArrayBuffer buffer = new CharArrayBuffer(query.length());
       buffer.append(query);
-      final Tokenizer tokenParser = Tokenizer.INSTANCE;
-
-      final Tokenizer.Delimiter valueDelm = Tokenizer.delimiters(';', '&');
-      final Tokenizer.Delimiter nameDelm = Tokenizer.delimiters(';', '&', '=');
-
+      final TokenParser tokenParser = TokenParser.INSTANCE;
+      final BitSet delimSet = new BitSet();
+      delimSet.set(';');
+      delimSet.set('&');
       final ParserCursor cursor = new ParserCursor(0, buffer.length());
       final List<NameValuePair> list = new ArrayList<>();
       while (!cursor.atEnd()) {
-        final String name = tokenParser.parseToken(buffer, cursor, nameDelm);
+        delimSet.set('=');
+        final String name = tokenParser.parseToken(buffer, cursor, delimSet);
         String value = null;
         if (!cursor.atEnd()) {
           final int delim = buffer.charAt(cursor.getPos());
           cursor.updatePos(cursor.getPos() + 1);
           if (delim == '=') {
-            value = tokenParser.parseToken(buffer, cursor, valueDelm);
+            delimSet.clear('=');
+            value = tokenParser.parseToken(buffer, cursor, delimSet);
             if (!cursor.atEnd()) {
               cursor.updatePos(cursor.getPos() + 1);
             }

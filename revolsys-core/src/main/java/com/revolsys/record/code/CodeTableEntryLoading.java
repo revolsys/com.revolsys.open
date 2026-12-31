@@ -8,10 +8,9 @@ import java.util.function.Consumer;
 
 import javax.swing.SwingUtilities;
 
-import org.jeometry.common.data.identifier.Identifier;
-import org.jeometry.common.exception.Exceptions;
-import org.jeometry.common.logging.Logs;
-
+import com.revolsys.data.identifier.Identifier;
+import com.revolsys.exception.Exceptions;
+import com.revolsys.logging.Logs;
 import com.revolsys.parallel.process.Process;
 import com.revolsys.util.Pair;
 

@@ -22,10 +22,10 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
-import org.apache.hc.client5.http.classic.methods.HttpUriRequest;
-import org.apache.hc.core5.http.Header;
-import org.apache.hc.core5.http.HttpEntity;
-import org.apache.hc.core5.http.NameValuePair;
+import org.apache.http.Header;
+import org.apache.http.HttpEntity;
+import org.apache.http.NameValuePair;
+import org.apache.http.client.methods.HttpUriRequest;
 import org.jeometry.common.exception.Exceptions;
 
 public class AzureSharedKeyRequestBuilder extends ApacheHttpRequestBuilder {
@@ -110,28 +110,26 @@ public class AzureSharedKeyRequestBuilder extends ApacheHttpRequestBuilder {
       data.append(NEWLINE);
 
       for (final String name : SHARED_KEY_HEADERS) {
-        final Header header = getFirstHeader(name);
-        String value = null;
-
+        Header header = getFirstHeader(name);
         if (header == null) {
           if ("Content-Type".equals(name)) {
             final HttpEntity entity = getEntity();
             if (entity != null) {
-              value = entity.getContentType();
+              header = entity.getContentType();
             }
           }
-        } else {
-          value = header.getValue();
         }
-        if (value != null) {
-          if ("Content-Type".equals(name)) {
-            if ("0".equals(value)) {
-              value = "";
+        if (header != null) {
+          String value = header.getValue();
+          if (value != null) {
+            if ("Content-Type".equals(name)) {
+              if ("0".equals(value)) {
+                value = "";
+              }
             }
+            data.append(value);
           }
-          data.append(value);
         }
-
         data.append(NEWLINE);
       }
       for (final String name : getHeaderNames()) {
@@ -176,7 +174,7 @@ public class AzureSharedKeyRequestBuilder extends ApacheHttpRequestBuilder {
       final String authorization = getFactory().getSharedKeyAuthorization(data);
       setHeader("Authorization", authorization);
     } catch (final Exception e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
     return super.build();
   }

@@ -13,17 +13,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
 
-    env:
-      # The vars below must be added to the Github Repository settings variables for Actions
-      JEOMETRY_REPO: ${{vars.JEOMETRY_REPO}}
-
     steps:
       - name: Initialize Environment
         run: |
-          if [ -z "${JEOMETRY_REPO}" ]; then
-            echo "JEOMETRY_REPO=jeometry-org/jeometry" >> $GITHUB_ENV
-          fi
-
           REF="$GITHUB_REF"
           if [[ "$REF" =~ ^refs/heads/.* ]]; then
             REF="${REF/refs\/heads\//}"
@@ -37,14 +29,6 @@ jobs:
           fi
           echo "REF=${REF}" >> $GITHUB_ENV
           echo "OTHER_REF=${OTHER_REF}" >> $GITHUB_ENV
-
-      - name: Checkout jeometry
-        uses: actions/checkout@v6
-        with:
-          ref: ${{env.OTHER_REF}}
-          repository: ${{env.JEOMETRY_REPO}}
-          path: jeometry
-          #token: ${{secrets.PUSH_TOKEN}}
 
       - name: Checkout revolsys
         uses: actions/checkout@v6

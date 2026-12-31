@@ -7,9 +7,9 @@ import java.util.Map;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 
-import org.jeometry.common.exception.Exceptions;
 import org.w3c.dom.Document;
 
+import com.revolsys.exception.Exceptions;
 import com.revolsys.gis.wmts.capabilities.WmtsCapabilities;
 import com.revolsys.gis.wmts.capabilities.WmtsLayerDefinition;
 import com.revolsys.spring.resource.UrlResource;

@@ -3,7 +3,7 @@ package com.revolsys.io;
 import java.io.Closeable;
 import java.util.function.Consumer;
 
-import org.jeometry.common.exception.Exceptions;
+import com.revolsys.exception.Exceptions;
 
 @FunctionalInterface
 public interface BaseCloseable extends Closeable {
@@ -12,7 +12,7 @@ public interface BaseCloseable extends Closeable {
     try {
       resource.close();
     } catch (final Exception e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   };
 

@@ -1,15 +1,12 @@
 package com.revolsys.record.code;
 
-<<<<<<< HEAD
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
-=======
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
->>>>>>> origin/main
 
 import javax.swing.JComponent;
 

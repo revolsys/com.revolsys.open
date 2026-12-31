@@ -131,26 +131,22 @@ public class Transaction {
       }
     }
 
-  @Override
-  public void close() throws RuntimeException {
-    commit();
-    currentTransaction.set(this.previousTransaction);
-    this.transactionManager = null;
-    this.previousTransaction = null;
-    this.transactionStatus = null;
-  }
-
-  protected void commit() {
-    DefaultTransactionStatus transactionStatus = this.transactionStatus;
-    if (this.transactionManager != null && transactionStatus != null) {
-      if (!transactionStatus.isCompleted()) {
-        if (transactionStatus.isRollbackOnly()) {
-          rollback();
-        } else {
+    @Override
+    public void run(final RunAction action) {
+      if (hasContext()) {
+        try {
+          action.run();
+        } catch (final Exception e) {
+          Exceptions.throwUncheckedException(e);
+        }
+      } else {
+        try (
+          var context = new ActiveTransactionContext(this.initializers)) {
           try {
-            this.transactionManager.commit(transactionStatus);
-          } catch (final Throwable e) {
-            Exceptions.throwUncheckedException(e);
+            final Runnable runnable = runnable(context, action);
+            where(context).run(runnable);
+          } catch (final Throwable t) {
+            context.setRollbackOnly(t);
           }
         }
       }

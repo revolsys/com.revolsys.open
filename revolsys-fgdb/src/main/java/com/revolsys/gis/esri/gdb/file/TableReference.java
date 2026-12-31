@@ -92,6 +92,8 @@ class TableReference extends CloseableValueHolder<Table> {
 
   private final FileGdbRecordDefinition recordDefinition;
 
+  private final String tableName;
+
   TableReference(final FileGdbRecordStore recordStore,
     final FileGdbRecordDefinition recordDefinition, final GeodatabaseReference geodatabase,
     final PathName pathName, final String catalogPath) {
@@ -100,6 +102,7 @@ class TableReference extends CloseableValueHolder<Table> {
     this.geodatabase = geodatabase;
     this.pathName = pathName;
     this.catalogPath = catalogPath;
+    this.tableName = JdbcUtils.getQualifiedTableName(this.recordDefinition.getPath());
   }
 
   void closeRowsDo(final EnumRows rows) {

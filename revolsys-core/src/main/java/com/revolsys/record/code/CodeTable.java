@@ -6,6 +6,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import javax.swing.JComponent;
 
@@ -18,7 +19,6 @@ import com.revolsys.record.io.RecordReader;
 import com.revolsys.record.schema.FieldDefinition;
 import com.revolsys.util.BaseCloseable;
 import com.revolsys.util.Emptyable;
-import com.revolsys.util.Property;
 
 public interface CodeTable
   extends Emptyable, Cloneable, Comparator<Object>, BaseCloseable, Refreshable {

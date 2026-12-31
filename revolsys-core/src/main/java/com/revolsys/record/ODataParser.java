@@ -126,29 +126,6 @@ public class ODataParser {
     public static final String TRIM = "trim";
 
     public static final String YEAR = "year";
-<<<<<<< HEAD
-
-    public static final String MONTH = "month";
-
-    public static final String DAY = "day";
-
-    public static final String HOUR = "hour";
-
-    public static final String MINUTE = "minute";
-
-    public static final String SECOND = "second";
-
-    public static final String ROUND = "round";
-
-    public static final String FLOOR = "floor";
-
-    public static final String CEILING = "ceiling";
-
-    public static final String GEO_INTERSECTS = "geo.intersects";
-
-    public static final String GEO_DISTANCE = "geo.distance";
-=======
->>>>>>> origin/main
   }
 
   public static class Token {

@@ -1,24 +1,5 @@
 package com.revolsys.record.query;
 
-<<<<<<< HEAD
-import java.io.IOException;
-
-import org.jeometry.common.exception.Exceptions;
-
-public interface TableReferenceProxy {
-  default void appendColumnPrefix(final Appendable string) {
-    final String alias = getTableAlias();
-    if (alias != null) {
-      try {
-        string.append('"');
-        string.append(alias);
-        string.append('"');
-        string.append('.');
-      } catch (final IOException e) {
-        throw Exceptions.wrap(e);
-      }
-    }
-=======
 import java.util.function.BiFunction;
 
 import com.revolsys.collection.json.Json;
@@ -64,15 +45,12 @@ public interface TableReferenceProxy {
       }
     }
     return result;
->>>>>>> origin/main
   }
 
   default ColumnReference getColumn(final CharSequence name) {
     return getTableReference().getColumn(name);
   }
 
-<<<<<<< HEAD
-=======
   default FieldDefinition getField(final CharSequence name) {
     final ColumnReference column = getColumn(name);
     if (column instanceof FieldDefinition) {
@@ -86,11 +64,9 @@ public interface TableReferenceProxy {
     if (tableReference == null) {
       return null;
     }
-    return tableReference.getRecordDefinition()
-      .getRecordStore();
+    return tableReference.getRecordDefinition().getRecordStore();
   }
 
->>>>>>> origin/main
   default String getTableAlias() {
     final TableReference table = getTableReference();
     if (table == null) {
@@ -101,8 +77,6 @@ public interface TableReferenceProxy {
   }
 
   TableReference getTableReference();
-<<<<<<< HEAD
-=======
 
   default Condition newCondition(final CharSequence fieldName,
     final BiFunction<QueryValue, QueryValue, Condition> operator, final Object value) {
@@ -149,5 +123,4 @@ public interface TableReferenceProxy {
     }
     return condition;
   }
->>>>>>> origin/main
 }

@@ -17,11 +17,8 @@ public class Column implements QueryValue, ColumnReference {
 
   private final String name;
 
-<<<<<<< HEAD
-=======
   private String alias;
 
->>>>>>> origin/main
   private TableReferenceProxy table;
 
   public Column(final CharSequence name) {
@@ -150,13 +147,8 @@ public class Column implements QueryValue, ColumnReference {
   }
 
   @Override
-<<<<<<< HEAD
-  public TableReference getTable() {
-    return this.table.getTableReference();
-=======
   public TableReferenceProxy getTable() {
     return this.table;
->>>>>>> origin/main
   }
 
   @Override

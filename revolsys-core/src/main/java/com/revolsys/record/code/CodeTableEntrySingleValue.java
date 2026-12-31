@@ -3,7 +3,7 @@ package com.revolsys.record.code;
 import java.util.Collections;
 import java.util.List;
 
-import org.jeometry.common.data.identifier.Identifier;
+import com.revolsys.data.identifier.Identifier;
 
 public class CodeTableEntrySingleValue implements CodeTableEntry {
   private final Identifier identifier;

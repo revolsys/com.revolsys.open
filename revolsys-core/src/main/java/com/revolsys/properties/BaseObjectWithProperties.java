@@ -1,19 +1,9 @@
 package com.revolsys.properties;
 
-<<<<<<< HEAD
-import jakarta.annotation.PreDestroy;
-
-import org.jeometry.common.exception.Exceptions;
-
-import com.revolsys.collection.map.MapEx;
-import com.revolsys.collection.map.Maps;
-import com.revolsys.record.io.format.json.JsonObject;
-=======
 import com.revolsys.collection.json.JsonObject;
 import com.revolsys.collection.map.MapEx;
 import com.revolsys.collection.map.Maps;
 import com.revolsys.exception.Exceptions;
->>>>>>> origin/main
 
 public class BaseObjectWithProperties implements ObjectWithProperties {
   private MapEx properties = JsonObject.hash();

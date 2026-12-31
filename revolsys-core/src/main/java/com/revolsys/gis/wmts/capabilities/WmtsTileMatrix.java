@@ -3,13 +3,13 @@ package com.revolsys.gis.wmts.capabilities;
 import java.util.List;
 import java.util.Objects;
 
-import org.jeometry.common.data.identifier.Identifier;
-import org.jeometry.coordinatesystem.model.Axis;
-import org.jeometry.coordinatesystem.model.CoordinateSystem;
-import org.jeometry.coordinatesystem.model.GeographicCoordinateSystem;
-import org.jeometry.coordinatesystem.model.unit.LinearUnit;
 import org.w3c.dom.Element;
 
+import com.revolsys.data.identifier.Identifier;
+import com.revolsys.geometry.coordinatesystem.model.Axis;
+import com.revolsys.geometry.coordinatesystem.model.CoordinateSystem;
+import com.revolsys.geometry.coordinatesystem.model.GeographicCoordinateSystem;
+import com.revolsys.geometry.coordinatesystem.model.unit.LinearUnit;
 import com.revolsys.gis.tiled.BaseTileLevel;
 import com.revolsys.record.io.format.xml.XmlUtil;
 

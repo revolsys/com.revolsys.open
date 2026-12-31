@@ -115,21 +115,9 @@ public class ArrayChangeTrackRecord extends ArrayRecord implements ChangeTrackRe
   }
 
   @Override
-<<<<<<< HEAD
-  protected synchronized boolean setValue(final FieldDefinition field, final Object value) {
-    boolean updated = false;
-    final int fieldIndex = field.getIndex();
-    final String fieldName = field.getName();
-
-    final Object newValue = field.toFieldValue(value);
-    final Object oldValue = getValue(fieldIndex);
-    RecordState newState = null;
-    if (!DataType.equal(oldValue, newValue)) {
-=======
   protected boolean setValue(final FieldDefinition field, final Object value) {
     try (
       var l = this.lock.lockX()) {
->>>>>>> origin/main
       final RecordState state = getState();
       if (state == RecordState.INITIALIZING) {
         return super.setValue(field, value);
@@ -171,24 +159,7 @@ public class ArrayChangeTrackRecord extends ArrayRecord implements ChangeTrackRe
                 newState = RecordState.MODIFIED;
               }
             }
-<<<<<<< HEAD
-          } else {
-            if (originalValues == EMPTY_ORIGINAL_VALUES) {
-              originalValues = new HashMap<>();
-            }
-            originalValues.put(fieldName, originalValue);
-            if (RecordState.INITIALIZING != state) {
-              newState = RecordState.MODIFIED;
-            }
-          }
-          this.originalValues = originalValues;
-        break;
-      }
-      updated |= super.setValue(field, newValue);
-      if (newState != null) {
-        setState(newState);
-      }
-=======
+
             this.originalValues = originalValues;
           break;
         }
@@ -196,7 +167,6 @@ public class ArrayChangeTrackRecord extends ArrayRecord implements ChangeTrackRe
         if (newState != null) {
           setState(newState);
         }
->>>>>>> origin/main
 
       }
       return updated;

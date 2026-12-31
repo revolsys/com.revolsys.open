@@ -3,7 +3,7 @@ package com.revolsys.record.code;
 import java.util.List;
 import java.util.function.Consumer;
 
-import org.jeometry.common.data.identifier.Identifier;
+import com.revolsys.data.identifier.Identifier;
 
 public class CodeTableEntryEmpty implements CodeTableEntry {
 

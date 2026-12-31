@@ -2,8 +2,7 @@ package com.revolsys.parallel;
 
 import java.util.concurrent.Callable;
 
-import org.jeometry.common.exception.Exceptions;
-
+import com.revolsys.exception.Exceptions;
 import com.revolsys.io.BaseCloseable;
 
 public class SingleThreadExecutor implements BaseCloseable {
@@ -107,7 +106,7 @@ public class SingleThreadExecutor implements BaseCloseable {
           } else if (this.exception instanceof RuntimeException) {
             throw (RuntimeException)this.exception;
           } else if (this.exception != null) {
-            throw Exceptions.wrap(this.threadName + ": error running task", this.exception);
+            throw Exceptions.toRuntimeException(this.threadName + ": error running task", this.exception);
           }
           return (V)this.result;
         } catch (final InterruptedException e) {

@@ -1,8 +1,8 @@
 package com.revolsys.gis.wmts.capabilities;
 
-import org.jeometry.coordinatesystem.model.systems.EpsgCoordinateSystems;
 import org.w3c.dom.Element;
 
+import com.revolsys.geometry.coordinatesystem.model.systems.EpsgCoordinateSystems;
 import com.revolsys.geometry.model.BoundingBox;
 import com.revolsys.geometry.model.GeometryFactory;
 import com.revolsys.record.io.format.xml.XmlUtil;

@@ -13,9 +13,6 @@ import org.apache.commons.imaging.formats.tiff.write.TiffImageWriterLossy;
 import org.apache.commons.imaging.formats.tiff.write.TiffOutputDirectory;
 import org.apache.commons.imaging.formats.tiff.write.TiffOutputSet;
 
-<<<<<<< HEAD
-=======
-import com.revolsys.collection.map.MapEx;
 import com.revolsys.exception.Exceptions;
 import com.revolsys.geometry.coordinatesystem.model.Authority;
 import com.revolsys.geometry.coordinatesystem.model.Ellipsoid;
@@ -27,7 +24,6 @@ import com.revolsys.geometry.coordinatesystem.model.ProjectedCoordinateSystem;
 import com.revolsys.geometry.coordinatesystem.model.datum.GeodeticDatum;
 import com.revolsys.geometry.coordinatesystem.model.unit.AngularUnit;
 import com.revolsys.geometry.coordinatesystem.model.unit.LinearUnit;
->>>>>>> origin/main
 import com.revolsys.geometry.model.BoundingBox;
 import com.revolsys.geometry.model.GeometryFactory;
 import com.revolsys.io.AbstractWriter;

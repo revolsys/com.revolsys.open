@@ -461,7 +461,7 @@ public class TestReader {
   // try {
   // return this.wktorbReader.read(geomText);
   // } catch (final Exception e) {
-  // throw Exceptions.wrap(geomText, e);
+  // throw Exceptions.toRuntimeException(geomText, e);
   // }
   // }
 

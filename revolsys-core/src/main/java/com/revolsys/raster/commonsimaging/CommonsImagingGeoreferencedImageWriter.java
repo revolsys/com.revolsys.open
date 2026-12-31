@@ -4,18 +4,7 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.OutputStream;
 
-<<<<<<< HEAD
-import org.apache.commons.imaging.AbstractImageParser;
-import org.jeometry.common.exception.Exceptions;
-
-=======
-import org.apache.commons.imaging.ImageParser;
-import org.apache.commons.imaging.ImageWriteException;
-
-import com.revolsys.collection.map.MapEx;
 import com.revolsys.exception.Exceptions;
-import com.revolsys.io.AbstractWriter;
->>>>>>> origin/main
 import com.revolsys.raster.GeoreferencedImage;
 import com.revolsys.raster.GeoreferencedImageWriter;
 import com.revolsys.spring.resource.Resource;

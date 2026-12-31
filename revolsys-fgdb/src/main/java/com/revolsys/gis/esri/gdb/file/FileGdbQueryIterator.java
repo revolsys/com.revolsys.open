@@ -17,6 +17,7 @@ import com.revolsys.record.io.RecordReader;
 import com.revolsys.record.query.Query;
 import com.revolsys.record.schema.FieldDefinition;
 import com.revolsys.record.schema.RecordDefinition;
+import com.revolsys.util.Strings;
 import com.revolsys.util.count.LabelCounters;
 
 public class FileGdbQueryIterator extends AbstractIterator<Record>
@@ -72,7 +73,7 @@ public class FileGdbQueryIterator extends AbstractIterator<Record>
       this.closed = true;
     } else {
       this.recordStore = recordStore;
-      this.table = recordDefinition.getTableReference().connect();
+      this.table = recordDefinition.getEsriTableReference().connect();
       if ("*".equals(fields)) {
         this.fields = Strings.toString(this.recordDefinition.getFieldNames());
       } else {
@@ -97,8 +98,7 @@ public class FileGdbQueryIterator extends AbstractIterator<Record>
     }
     if (close) {
       synchronized (this) {
-        final RecordDefinition recordDefinition = this.recordDefinition;
-        if (recordDefinition != null) {
+        if (this.recordDefinition != null) {
           this.recordDefinition = null;
           try {
             try {
@@ -115,7 +115,7 @@ public class FileGdbQueryIterator extends AbstractIterator<Record>
               }
             }
           } catch (final Throwable e) {
-            Logs.error(this, "Error closing query: " + recordDefinition.getPathName(), e);
+            Logs.error(this, "Error closing query: " + this.recordDefinition.getPathName(), e);
           } finally {
             this.boundingBox = null;
             this.recordStore = null;

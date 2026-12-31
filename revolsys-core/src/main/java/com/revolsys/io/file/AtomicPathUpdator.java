@@ -6,8 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 
-import org.jeometry.common.exception.Exceptions;
-
+import com.revolsys.exception.Exceptions;
 import com.revolsys.io.BaseCloseable;
 import com.revolsys.util.Cancellable;
 
@@ -47,7 +46,7 @@ public class AtomicPathUpdator implements BaseCloseable {
       }
       this.path = this.tempDirectory.resolve(fileName);
     } catch (final IOException e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
   }
 
@@ -71,7 +70,7 @@ public class AtomicPathUpdator implements BaseCloseable {
             Paths.deleteDirectories(oldPath);
           });
         } catch (final IOException e) {
-          throw Exceptions.wrap(e);
+          throw Exceptions.toRuntimeException(e);
         }
       }
     } finally {
@@ -90,7 +89,7 @@ public class AtomicPathUpdator implements BaseCloseable {
             Paths.deleteDirectories(targetPath);
           });
         } catch (final IOException e) {
-          throw Exceptions.wrap(e);
+          throw Exceptions.toRuntimeException(e);
         }
       }
     } finally {

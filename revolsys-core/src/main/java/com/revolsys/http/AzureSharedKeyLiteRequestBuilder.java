@@ -9,10 +9,10 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 
-import org.apache.hc.client5.http.classic.methods.HttpUriRequest;
-import org.apache.hc.core5.http.Header;
-import org.apache.hc.core5.http.HttpEntity;
-import org.apache.hc.core5.http.NameValuePair;
+import org.apache.http.Header;
+import org.apache.http.HttpEntity;
+import org.apache.http.NameValuePair;
+import org.apache.http.client.methods.HttpUriRequest;
 import org.jeometry.common.exception.Exceptions;
 
 public class AzureSharedKeyLiteRequestBuilder extends ApacheHttpRequestBuilder {
@@ -47,22 +47,21 @@ public class AzureSharedKeyLiteRequestBuilder extends ApacheHttpRequestBuilder {
       data.append(NEWLINE);
 
       for (final String name : STANDARD_HEADERS) {
-        final Header header = getFirstHeader(name);
-        String value = null;
+        Header header = getFirstHeader(name);
         if (header == null) {
           if ("Content-Type".equals(name)) {
             final HttpEntity entity = getEntity();
             if (entity != null) {
-              value = entity.getContentType();
+              header = entity.getContentType();
             }
           }
-        } else {
-          value = header.getValue();
         }
-        if (value != null) {
-          data.append(value);
+        if (header != null) {
+          final String value = header.getValue();
+          if (value != null) {
+            data.append(value);
+          }
         }
-
         data.append(NEWLINE);
       }
       for (final String name : getHeaderNames()) {
@@ -107,7 +106,7 @@ public class AzureSharedKeyLiteRequestBuilder extends ApacheHttpRequestBuilder {
       final String authorization = getFactory().getSharedKeyLiteAuthorization(data);
       setHeader("Authorization", authorization);
     } catch (final Exception e) {
-      throw Exceptions.wrap(e);
+      throw Exceptions.toRuntimeException(e);
     }
     return super.build();
   }
